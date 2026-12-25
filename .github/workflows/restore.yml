@@ -1,0 +1,29 @@
+name: Restore Roamora repository
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "roamora.bundle.base64"
+
+permissions:
+  contents: write
+
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Reassemble repository bundle
+        run: |
+          base64 -d roamora.bundle.base64 > roamora.bundle
+
+      - name: Restore main from bundle
+        run: |
+          git fetch ./roamora.bundle main
+          git push origin FETCH_HEAD:main --force
