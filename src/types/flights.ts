@@ -1,3 +1,14 @@
+export const supportedFlightCurrencies = ["USD", "EUR", "GBP"] as const;
+
+export type FlightCurrency = (typeof supportedFlightCurrencies)[number];
+
+export function isFlightCurrency(value: unknown): value is FlightCurrency {
+  return (
+    typeof value === "string" &&
+    supportedFlightCurrencies.some((currency) => currency === value)
+  );
+}
+
 export type FlightLocation = {
   code: string;
   cityCode: string;

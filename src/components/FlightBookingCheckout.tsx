@@ -131,10 +131,6 @@ export default function FlightBookingCheckout({
       setError("Confirm that you understand the payment and ticketing terms.");
       return;
     }
-    if (offer.currency !== "USD") {
-      setError("Secure flight checkout currently supports USD fares only.");
-      return;
-    }
     if (!stripePublishableKey) {
       setError(
         "Stripe checkout is not configured. Add NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY to .env.",
@@ -282,7 +278,7 @@ export default function FlightBookingCheckout({
           <p>
             {offer.airline} · {travelerCount} adult
             {travelerCount === 1 ? "" : "s"} ·{" "}
-            {new Intl.NumberFormat("en-US", {
+            {new Intl.NumberFormat(undefined, {
               style: "currency",
               currency: offer.currency,
             }).format(offer.price)}
@@ -412,7 +408,11 @@ export default function FlightBookingCheckout({
         {clientSecret ? stripePublishableKey && stripePromise ? (
           <Elements
             stripe={stripePromise}
-            options={{ clientSecret, appearance: { theme: "stripe" } }}
+            options={{
+              clientSecret,
+              appearance: { theme: "stripe" },
+              locale: "auto",
+            }}
           >
             <div className="flight-payment-element">
               <StripePaymentButton
@@ -434,7 +434,7 @@ export default function FlightBookingCheckout({
           >
             {isSubmitting
               ? "Preparing secure checkout..."
-              : `Continue to payment — ${new Intl.NumberFormat("en-US", {
+              : `Continue to payment — ${new Intl.NumberFormat(undefined, {
                   style: "currency",
                   currency: offer.currency,
                 }).format(offer.price)}`}

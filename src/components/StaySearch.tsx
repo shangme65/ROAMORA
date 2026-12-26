@@ -283,6 +283,7 @@ export default function StaySearch() {
         <nav aria-label="Main navigation">
           <a href="/">Flights</a>
           <a href="/stays">Stays</a>
+          <Link href="/trips">Build a trip</Link>
           <a href="#stay-results">Explore</a>
         </nav>
         <Link className="account-button" href="/account">

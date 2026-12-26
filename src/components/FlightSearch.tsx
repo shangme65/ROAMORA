@@ -15,6 +15,11 @@ import type {
   FlightOffer,
   FlightSearchSegment,
 } from "../types/flights";
+import {
+  isFlightCurrency,
+  supportedFlightCurrencies,
+  type FlightCurrency,
+} from "../types/flights";
 
 type TripType = "round-trip" | "one-way" | "multi-city";
 type SortOption = "recommended" | "price" | "duration" | "departure";
@@ -29,6 +34,7 @@ type SearchDetails = {
   legs: { origin: string; destination: string; departureDate: string }[];
   travelers: number;
   cabin: string;
+  currency: FlightCurrency;
   flexibleDates: boolean;
   includeNearbyAirports: boolean;
 };
@@ -101,7 +107,7 @@ function getTimeOfDay(value: string): TimeOfDay {
 }
 
 function formatPrice(value: number, currency: string) {
-  return new Intl.NumberFormat("en-US", {
+  return new Intl.NumberFormat(undefined, {
     style: "currency",
     currency,
   }).format(value);
@@ -136,6 +142,7 @@ export default function FlightSearch() {
   >([]);
   const [travelers, setTravelers] = useState(1);
   const [cabin, setCabin] = useState("Economy");
+  const [currency, setCurrency] = useState<FlightCurrency>("USD");
   const [flexibleDates, setFlexibleDates] = useState(false);
   const [includeNearbyAirports, setIncludeNearbyAirports] = useState(false);
   const [sortBy, setSortBy] = useState<SortOption>("recommended");
@@ -159,6 +166,7 @@ export default function FlightSearch() {
     legs: [],
     travelers: 1,
     cabin: "Economy",
+    currency: "USD",
     flexibleDates: false,
     includeNearbyAirports: false,
   });
@@ -350,6 +358,7 @@ export default function FlightSearch() {
         segments,
         travelers,
         cabin,
+        currency,
         flexibleDates: false,
         includeNearbyAirports,
       };
@@ -388,6 +397,7 @@ export default function FlightSearch() {
         ...(tripType === "round-trip" ? { returnDate } : {}),
         travelers,
         cabin,
+        currency,
         tripType,
         flexibleDates,
         includeNearbyAirports,
@@ -404,6 +414,7 @@ export default function FlightSearch() {
       legs: routeDetails,
       travelers,
       cabin,
+      currency,
       flexibleDates: tripType === "multi-city" ? false : flexibleDates,
       includeNearbyAirports,
     });
@@ -474,6 +485,7 @@ export default function FlightSearch() {
         <nav aria-label="Main navigation">
           <a href="/">Flights</a>
           <a href="/stays">Stays</a>
+          <Link href="/trips">Build a trip</Link>
           <a href="#about">About</a>
         </nav>
         <Link className="account-button" href="/account">
@@ -690,6 +702,23 @@ export default function FlightSearch() {
                     <option>First</option>
                   </select>
                 </label>
+                <label className="field">
+                  <span>Currency</span>
+                  <select
+                    value={currency}
+                    onChange={(event) => {
+                      if (isFlightCurrency(event.target.value)) {
+                        setCurrency(event.target.value);
+                      }
+                    }}
+                  >
+                    {supportedFlightCurrencies.map((supportedCurrency) => (
+                      <option key={supportedCurrency} value={supportedCurrency}>
+                        {supportedCurrency}
+                      </option>
+                    ))}
+                  </select>
+                </label>
               </div>
               <div className="flight-search-options">
                 {tripType !== "multi-city" && (
@@ -745,6 +774,8 @@ export default function FlightSearch() {
                 {resultTripLabel} · {searchDetails.travelers} traveler
                 {searchDetails.travelers === 1 ? "" : "s"} ·{" "}
                 {searchDetails.cabin}
+                {" · "}
+                {searchDetails.currency}
                 {searchDetails.tripType !== "multi-city" &&
                   searchDetails.departureDate &&
                   ` · ${formatDate(searchDetails.departureDate)}`}

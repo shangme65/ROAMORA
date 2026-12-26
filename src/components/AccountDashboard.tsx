@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
 import type { SavedSearch } from "../lib/accountStore";
 import type { Booking } from "../lib/bookingStore";
+import type { LoyaltySummary } from "../lib/loyaltyStore";
 import { getStayBySlug } from "../data/stays";
 import type { IdentityVerification } from "../types/trust";
 import SupportCenter from "./SupportCenter";
@@ -32,6 +33,7 @@ type AccountDashboardProps = {
   };
   bookings: Booking[];
   identity?: IdentityVerification;
+  loyalty: LoyaltySummary;
 };
 
 function formatDate(value: string) {
@@ -43,10 +45,19 @@ function formatDate(value: string) {
   }).format(new Date(`${value}T00:00:00Z`));
 }
 
+function formatActivityDate(value: string) {
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }).format(new Date(value));
+}
+
 export default function AccountDashboard({
   account,
   bookings,
   identity,
+  loyalty,
 }: AccountDashboardProps) {
   const router = useRouter();
   const [favorites, setFavorites] = useState(account.favorites);
@@ -330,6 +341,49 @@ export default function AccountDashboard({
         </section>
 
         {error && <p className="account-error">{error}</p>}
+
+        <section className="account-section loyalty-section">
+          <div className="account-section-heading">
+            <div>
+              <p className="eyebrow">Roamora rewards</p>
+              <h2>Loyalty points</h2>
+            </div>
+            <span>{loyalty.balance.toLocaleString()} points</span>
+          </div>
+          <div className="loyalty-balance-card">
+            <strong>{loyalty.balance.toLocaleString()}</strong>
+            <span>available points</span>
+            <p>
+              Earn 100 points for each confirmed, paid booking made after
+              enrollment. Canceled, refunded, or unpaid bookings do not earn
+              points. Redemption is not available yet.
+            </p>
+          </div>
+          <h3 className="loyalty-activity-heading">Recent reward activity</h3>
+          {loyalty.activity.length > 0 ? (
+            <ul className="loyalty-activity-list">
+              {loyalty.activity.map((item) => (
+                <li key={`${item.bookingType}-${item.bookingId}`}>
+                  <div>
+                    <strong>{item.description}</strong>
+                    <span>
+                      {item.bookingType === "stay"
+                        ? "Stay booking"
+                        : "Flight booking"}{" "}
+                      · {formatActivityDate(item.createdAt)}
+                    </span>
+                  </div>
+                  <strong>+{item.points} points</strong>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="loyalty-empty">
+              Your eligible bookings will appear here after payment is
+              confirmed.
+            </p>
+          )}
+        </section>
 
         <section className="account-section identity-section">
           <div className="account-section-heading">

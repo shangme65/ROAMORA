@@ -5,6 +5,7 @@ import AccountDashboard from "../../components/AccountDashboard";
 import { getSessionAccount } from "../../lib/accountStore";
 import { getBookingsByEmail } from "../../lib/bookingStore";
 import { getIdentityVerification } from "../../lib/identityStore";
+import { getLoyaltySummary } from "../../lib/loyaltyStore";
 
 export const dynamic = "force-dynamic";
 
@@ -22,8 +23,11 @@ export default async function AccountPage() {
 
   if (!account) redirect("/login");
 
-  const bookings = await getBookingsByEmail(account.email);
-  const identity = await getIdentityVerification(account.id);
+  const [bookings, identity, loyalty] = await Promise.all([
+    getBookingsByEmail(account.email),
+    getIdentityVerification(account.id),
+    getLoyaltySummary(account.id),
+  ]);
   const publicAccount = {
     id: account.id,
     firstName: account.firstName,
@@ -38,6 +42,7 @@ export default async function AccountPage() {
       account={publicAccount}
       bookings={bookings}
       identity={identity}
+      loyalty={loyalty}
     />
   );
 }

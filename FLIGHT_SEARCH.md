@@ -35,9 +35,13 @@ If the fare changes, the authorization is released and the user must review
 the new total. If a provider response is ambiguous, checkout asks the user to
 contact support instead of risking a duplicate order.
 
-Stripe checkout currently accepts USD fares and card payments. The traveler
-form supports adults age 12 or older; child and infant bookings are not
-implemented. Roamora does not store card numbers or security codes.
+Flight search and card checkout support USD, EUR, and GBP, using the currency
+returned by Amadeus for the selected offer. Stripe's Payment Element follows
+the browser locale for its card form. Other local payment methods are not
+enabled in flight checkout because the booking flow requires card
+authorization followed by capture only after Amadeus accepts the order. The
+traveler form supports adults age 12 or older; child and infant bookings are
+not implemented. Roamora does not store card numbers or security codes.
 
 An accepted Amadeus order is not a promise that an airline ticket has been
 issued. Live ticketing depends on Amadeus production approval and the applicable

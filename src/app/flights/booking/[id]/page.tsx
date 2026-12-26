@@ -84,7 +84,7 @@ export default async function FlightBookingPage({
             <div>
               <dt>Total</dt>
               <dd>
-                {new Intl.NumberFormat("en-US", {
+                {new Intl.NumberFormat(undefined, {
                   style: "currency",
                   currency: booking.currency,
                 }).format(booking.total)}

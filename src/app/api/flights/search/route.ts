@@ -10,6 +10,10 @@ import type {
   FlightOffer,
   FlightSearchSegment,
 } from "../../../../types/flights";
+import {
+  isFlightCurrency,
+  type FlightCurrency,
+} from "../../../../types/flights";
 
 export const runtime = "nodejs";
 
@@ -25,6 +29,7 @@ type SearchInput = {
   tripType: string;
   flexibleDates: boolean;
   includeNearbyAirports: boolean;
+  currency?: FlightCurrency;
   segments?: FlightSearchSegment[];
 };
 
@@ -71,6 +76,7 @@ function isSearchInput(value: unknown): value is SearchInput {
     typeof value.tripType === "string" &&
     typeof value.flexibleDates === "boolean" &&
     typeof value.includeNearbyAirports === "boolean" &&
+    (value.currency === undefined || isFlightCurrency(value.currency)) &&
     (value.returnDate === undefined || typeof value.returnDate === "string");
   if (!commonFieldsAreValid) return false;
 
@@ -158,6 +164,7 @@ function parseLeg(value: unknown): FlightLeg {
 function parseOffer(
   value: unknown,
   carriers: Record<string, unknown>,
+  currency: FlightCurrency,
 ): FlightOffer {
   if (
     !isRecord(value) ||
@@ -187,8 +194,7 @@ function parseOffer(
     !airlineCode ||
     !airlineName ||
     !Number.isFinite(price) ||
-    typeof value.price.currency !== "string" ||
-    !/^[A-Z]{3}$/.test(value.price.currency)
+    value.price.currency !== currency
   ) {
     throw new FlightProviderError(
       "The flight search provider returned an invalid offer.",
@@ -201,7 +207,7 @@ function parseOffer(
     airlineCode,
     legs: value.itineraries.map(parseLeg),
     price,
-    currency: value.price.currency,
+    currency,
     bookingToken: signFlightOffer(value),
   };
 }
@@ -227,6 +233,7 @@ async function getOffers(
   destinationLocationCode: string,
   departureDate: string,
   returnDate: string | undefined,
+  currency: FlightCurrency,
 ) {
   const parameters: Record<string, string> = {
     originLocationCode,
@@ -234,7 +241,7 @@ async function getOffers(
     departureDate,
     adults: String(input.travelers),
     travelClass: getCabinCode(input.cabin) ?? "",
-    currencyCode: "USD",
+    currencyCode: currency,
     max: "30",
   };
   if (returnDate) parameters.returnDate = returnDate;
@@ -255,12 +262,13 @@ async function getOffers(
   const carriers = isRecord(dictionaries.carriers)
     ? dictionaries.carriers
     : {};
-  return payload.data.map((offer) => parseOffer(offer, carriers));
+  return payload.data.map((offer) => parseOffer(offer, carriers, currency));
 }
 
 async function getMultiCityOffers(
   input: SearchInput,
   segments: FlightSearchSegment[],
+  currency: FlightCurrency,
 ) {
   const originDestinations = segments.map((segment, index) => ({
     id: String(index + 1),
@@ -275,7 +283,7 @@ async function getMultiCityOffers(
   const payload = await postAmadeusJson(
     "/v2/shopping/flight-offers",
     {
-      currencyCode: "USD",
+      currencyCode: currency,
       sources: ["GDS"],
       originDestinations,
       travelers: Array.from({ length: input.travelers }, (_, index) => ({
@@ -309,7 +317,7 @@ async function getMultiCityOffers(
   const carriers = isRecord(dictionaries.carriers)
     ? dictionaries.carriers
     : {};
-  return payload.data.map((offer) => parseOffer(offer, carriers));
+  return payload.data.map((offer) => parseOffer(offer, carriers, currency));
 }
 
 export async function POST(request: Request) {
@@ -400,8 +408,9 @@ export async function POST(request: Request) {
   try {
     let offers: FlightOffer[];
     let searchedDates: string[];
+    const currency = body.currency ?? "USD";
     if (segments) {
-      offers = await getMultiCityOffers(body, segments);
+      offers = await getMultiCityOffers(body, segments, currency);
       searchedDates = segments.map((segment) => segment.departureDate);
     } else {
       const originLocationCode = body.includeNearbyAirports
@@ -454,6 +463,7 @@ export async function POST(request: Request) {
               destinationLocationCode,
               datesForOffset.departure,
               datesForOffset.returnDate,
+              currency,
             ),
           ),
         )

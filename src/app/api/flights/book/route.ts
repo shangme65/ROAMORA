@@ -252,8 +252,7 @@ export async function POST(request: Request) {
   }
 
   if (
-    priced.currency !== "USD" ||
-    paymentIntent.currency !== "usd" ||
+    paymentIntent.currency !== priced.currency.toLowerCase() ||
     paymentIntent.amount !== Math.round(priced.amount * 100)
   ) {
     try {

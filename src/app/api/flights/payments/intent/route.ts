@@ -8,6 +8,7 @@ import {
   getStripeClient,
   PaymentProviderError,
 } from "../../../../../lib/stripe";
+import { isFlightCurrency } from "../../../../../types/flights";
 
 export const runtime = "nodejs";
 
@@ -31,7 +32,7 @@ export async function POST(request: Request) {
     body.offerToken.length > 100_000 ||
     typeof body.acceptedAmount !== "number" ||
     !Number.isFinite(body.acceptedAmount) ||
-    body.currency !== "USD" ||
+    !isFlightCurrency(body.currency) ||
     typeof body.requestId !== "string" ||
     !/^[0-9a-f-]{36}$/i.test(body.requestId) ||
     !Array.isArray(body.travelers)
@@ -57,17 +58,10 @@ export async function POST(request: Request) {
       body.phoneNumber,
       priced.offer,
     );
-    if (priced.currency !== "USD") {
-      return NextResponse.json(
-        {
-          error:
-            "Flight payment is currently available only for USD fares. Choose another offer or contact support.",
-        },
-        { status: 422 },
-      );
-    }
-
-    if (Math.round(priced.amount * 100) !== Math.round(body.acceptedAmount * 100)) {
+    if (
+      priced.currency !== body.currency ||
+      Math.round(priced.amount * 100) !== Math.round(body.acceptedAmount * 100)
+    ) {
       return NextResponse.json(
         {
           error: "The fare changed. Review the new total before continuing.",
@@ -95,7 +89,7 @@ export async function POST(request: Request) {
     const paymentIntent = await stripe.paymentIntents.create(
       {
         amount,
-        currency: "usd",
+        currency: priced.currency.toLowerCase(),
         capture_method: "manual",
         allowed_payment_method_types: ["card"],
         description: "ROAMORA flight reservation",

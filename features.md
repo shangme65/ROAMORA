@@ -204,8 +204,11 @@ Use this sequence to reduce risk and validate the product in stages.
 3. Flexible-date and nearby-airport search
    - Implemented with Amadeus city/airport search and live offer queries across a ±3-day window.
 4. Multiple currencies and localized payment methods
+   - Flight search and card checkout support USD, EUR, and GBP; non-card local payment methods remain unavailable in the flight authorization/capture flow.
 5. Dynamic flight-and-hotel bundles
+   - Initial trip builder compares a combined USD estimate; flight and stay remain separate bookings with independent availability checks, payments, and confirmations.
 6. Loyalty program
+   - Account dashboard awards 100 points per confirmed, paid booking made after enrollment; balance and recent activity are visible, with redemption deferred.
 7. Personalized recommendations
 
 ### Fourth: grow the supply side
