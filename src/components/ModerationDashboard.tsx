@@ -69,6 +69,7 @@ export default function ModerationDashboard() {
         <nav aria-label="Moderation navigation">
           <Link href="/stays">Stays</Link>
           <Link href="/security">Identity & fraud</Link>
+          <Link href="/audit">Audit &amp; reconciliation</Link>
           <span>Review moderation</span>
         </nav>
         <span className="secure-label">Moderator access</span>

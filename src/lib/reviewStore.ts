@@ -85,21 +85,40 @@ async function getReviewWithReports(id: string) {
 
 export async function createReview(review: Review) {
   const sql = getDatabase();
+  const auditEventId = randomUUID();
   const rows = (await sql`
-    INSERT INTO reviews (
-      id, stay_slug, booking_id, account_id, author_name,
-      rating, categories, text, status, created_at
-    ) VALUES (
-      ${review.id}, ${review.staySlug}, ${review.bookingId},
-      ${review.accountId}, ${review.authorName}, ${review.rating},
-      ${JSON.stringify(review.categories)}::jsonb,
-      ${review.text}, ${review.status}, ${review.createdAt}
+    WITH review_row AS (
+      INSERT INTO reviews (
+        id, stay_slug, booking_id, account_id, author_name,
+        rating, categories, text, status, created_at
+      ) VALUES (
+        ${review.id}, ${review.staySlug}, ${review.bookingId},
+        ${review.accountId}, ${review.authorName}, ${review.rating},
+        ${JSON.stringify(review.categories)}::jsonb,
+        ${review.text}, ${review.status}, ${review.createdAt}
+      )
+      RETURNING
+        id, stay_slug, booking_id, account_id, author_name,
+        rating, categories, text, status, created_at, moderated_at
+    ), audit_event AS (
+      INSERT INTO audit_events (
+        id, actor_type, actor_id, action, entity_type, entity_id, metadata
+      )
+      SELECT
+        ${auditEventId}, 'account', account_id,
+        'review.submitted', 'review', id,
+        jsonb_build_object('rating', rating, 'status', status)
+      FROM review_row
+      RETURNING id
     )
-    RETURNING
-      id, stay_slug, booking_id, account_id, author_name,
-      rating, categories, text, status,
-      created_at::text AS created_at,
-      moderated_at::text AS moderated_at
+    SELECT
+      review_row.id, review_row.stay_slug, review_row.booking_id,
+      review_row.account_id, review_row.author_name, review_row.rating,
+      review_row.categories, review_row.text, review_row.status,
+      review_row.created_at::text AS created_at,
+      review_row.moderated_at::text AS moderated_at
+    FROM review_row
+    JOIN audit_event ON TRUE
   `) as DbReviewRow[];
   return rows[0] ? mapReview(rows[0], []) : review;
 }
@@ -159,15 +178,34 @@ export async function hasReviewForBooking(bookingId: string) {
 
 export async function moderateReview(id: string, status: ReviewStatus) {
   const sql = getDatabase();
+  const auditEventId = randomUUID();
   const rows = (await sql`
-    UPDATE reviews
-    SET status = ${status}, moderated_at = NOW()
-    WHERE id = ${id}
-    RETURNING
-      id, stay_slug, booking_id, account_id, author_name,
-      rating, categories, text, status,
-      created_at::text AS created_at,
-      moderated_at::text AS moderated_at
+    WITH review_row AS (
+      UPDATE reviews
+      SET status = ${status}, moderated_at = NOW()
+      WHERE id = ${id}
+      RETURNING
+        id, stay_slug, booking_id, account_id, author_name,
+        rating, categories, text, status, created_at, moderated_at
+    ), audit_event AS (
+      INSERT INTO audit_events (
+        id, actor_type, action, entity_type, entity_id, metadata
+      )
+      SELECT
+        ${auditEventId}, 'staff', 'review.moderated',
+        'review', id,
+        jsonb_build_object('status', status)
+      FROM review_row
+      RETURNING id
+    )
+    SELECT
+      review_row.id, review_row.stay_slug, review_row.booking_id,
+      review_row.account_id, review_row.author_name, review_row.rating,
+      review_row.categories, review_row.text, review_row.status,
+      review_row.created_at::text AS created_at,
+      review_row.moderated_at::text AS moderated_at
+    FROM review_row
+    JOIN audit_event ON TRUE
   `) as DbReviewRow[];
   if (!rows[0]) return undefined;
   return mapReview(rows[0], await getReports(id));
@@ -178,14 +216,31 @@ export async function reportReview(
   report: Omit<AbuseReport, "id" | "createdAt">,
 ) {
   const sql = getDatabase();
+  const auditEventId = randomUUID();
   await sql`
-    INSERT INTO abuse_reports (
-      id, review_id, account_id, reason, details
-    ) VALUES (
-      ${randomUUID()}, ${id}, ${report.accountId},
-      ${report.reason}, ${report.details}
+    WITH new_report AS (
+      INSERT INTO abuse_reports (
+        id, review_id, account_id, reason, details
+      ) VALUES (
+        ${randomUUID()}, ${id}, ${report.accountId},
+        ${report.reason}, ${report.details}
+      )
+      ON CONFLICT (review_id, account_id) DO NOTHING
+      RETURNING review_id, account_id, reason
+    ), audit_event AS (
+      INSERT INTO audit_events (
+        id, actor_type, actor_id, action, entity_type, entity_id, metadata
+      )
+      SELECT
+        ${auditEventId}, 'account', account_id,
+        'review.reported', 'review', review_id,
+        jsonb_build_object('reason', reason)
+      FROM new_report
+      RETURNING id
     )
-    ON CONFLICT (review_id, account_id) DO NOTHING
+    SELECT new_report.review_id
+    FROM new_report
+    JOIN audit_event ON TRUE
   `;
   return getReviewWithReports(id);
 }

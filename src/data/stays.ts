@@ -16,6 +16,8 @@ export type Stay = {
   slug: string;
   name: string;
   location: string;
+  mapLatitude: number;
+  mapLongitude: number;
   type: PropertyType;
   price: number;
   rating: number;
@@ -50,6 +52,8 @@ export const stayInventory: Stay[] = [
     slug: "harbor-pine-hotel",
     name: "Harbor & Pine Hotel",
     location: "Lisbon, Portugal",
+    mapLatitude: 38.735,
+    mapLongitude: -9.205,
     type: "Hotel",
     price: 168,
     rating: 4.8,
@@ -96,7 +100,9 @@ export const stayInventory: Stay[] = [
   {
     slug: "casa-do-sol",
     name: "Casa do Sol",
-    location: "Alfama, Lisbon",
+    location: "Alfama, Lisbon, Portugal",
+    mapLatitude: 38.714,
+    mapLongitude: -9.105,
     type: "Apartment",
     price: 124,
     rating: 4.7,
@@ -139,6 +145,8 @@ export const stayInventory: Stay[] = [
     slug: "the-seaside-villa",
     name: "The Seaside Villa",
     location: "Cascais, Portugal",
+    mapLatitude: 38.6979,
+    mapLongitude: -9.4215,
     type: "Villa",
     price: 285,
     rating: 4.9,
@@ -181,6 +189,8 @@ export const stayInventory: Stay[] = [
     slug: "forest-glass-cabin",
     name: "Forest Glass Cabin",
     location: "Sintra, Portugal",
+    mapLatitude: 38.8029,
+    mapLongitude: -9.3817,
     type: "Cabin",
     price: 142,
     rating: 4.6,
@@ -223,6 +233,8 @@ export const stayInventory: Stay[] = [
     slug: "old-town-house",
     name: "Old Town House",
     location: "Porto, Portugal",
+    mapLatitude: 41.205,
+    mapLongitude: -8.72,
     type: "House",
     price: 195,
     rating: 4.5,
@@ -265,6 +277,8 @@ export const stayInventory: Stay[] = [
     slug: "riverside-guest-room",
     name: "Riverside Guest Room",
     location: "Porto, Portugal",
+    mapLatitude: 41.105,
+    mapLongitude: -8.54,
     type: "Room",
     price: 82,
     rating: 4.4,

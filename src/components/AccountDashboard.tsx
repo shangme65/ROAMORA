@@ -2,11 +2,23 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import type { SavedSearch } from "../lib/accountStore";
 import type { Booking } from "../lib/bookingStore";
 import { getStayBySlug } from "../data/stays";
 import type { IdentityVerification } from "../types/trust";
+import SupportCenter from "./SupportCenter";
+import TravelAlertCenter from "./TravelAlertCenter";
+
+type LiveNotification = {
+  id: string;
+  channel: "email" | "sms" | "push" | "in_app";
+  eventType: string;
+  subject?: string;
+  body: string;
+  status: string;
+  createdAt: string;
+};
 
 type AccountDashboardProps = {
   account: {
@@ -43,6 +55,160 @@ export default function AccountDashboard({
   const [identityStatus, setIdentityStatus] = useState(identity);
   const [identityMessage, setIdentityMessage] = useState("");
   const [isSubmittingIdentity, setIsSubmittingIdentity] = useState(false);
+  const [emailNotifications, setEmailNotifications] = useState(true);
+  const [smsNotifications, setSmsNotifications] = useState(false);
+  const [pushNotifications, setPushNotifications] = useState(false);
+  const [notificationPhone, setNotificationPhone] = useState("");
+  const [notificationMessage, setNotificationMessage] = useState("");
+  const [browserPushMessage, setBrowserPushMessage] = useState("");
+  const [liveNotifications, setLiveNotifications] = useState<
+    LiveNotification[]
+  >([]);
+
+  useEffect(() => {
+    fetch("/api/notifications")
+      .then((response) => response.json())
+      .then(
+        (result: {
+          preferences?: {
+            emailEnabled: boolean;
+            smsEnabled: boolean;
+            pushEnabled: boolean;
+            phone?: string;
+          };
+        }) => {
+          if (!result.preferences) return;
+          setEmailNotifications(result.preferences.emailEnabled);
+          setSmsNotifications(result.preferences.smsEnabled);
+          setPushNotifications(result.preferences.pushEnabled);
+          setNotificationPhone(result.preferences.phone ?? "");
+          setLiveNotifications(
+            (
+              (result as { notifications?: LiveNotification[] }).notifications ??
+              []
+            ).slice(0, 20),
+          );
+        },
+      )
+      .catch(() => undefined);
+
+    const events = new EventSource("/api/notifications/stream");
+    const addNotification = (event: MessageEvent) => {
+      const notification = JSON.parse(event.data) as LiveNotification;
+      setLiveNotifications((current) => {
+        if (current.some((item) => item.id === notification.id)) {
+          return current;
+        }
+        return [notification, ...current].slice(0, 20);
+      });
+    };
+    const receiveSnapshot = (event: MessageEvent) => {
+      const notifications = JSON.parse(event.data) as LiveNotification[];
+      setLiveNotifications(notifications.slice(0, 20));
+    };
+    events.addEventListener("notification", addNotification);
+    events.addEventListener("snapshot", receiveSnapshot);
+    return () => events.close();
+  }, []);
+
+  function urlBase64ToUint8Array(base64String: string) {
+    const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+    const base64 = (base64String + padding)
+      .replace(/-/g, "+")
+      .replace(/_/g, "/");
+    const raw = window.atob(base64);
+    return Uint8Array.from([...raw].map((character) => character.charCodeAt(0)));
+  }
+
+  async function enableBrowserPush() {
+    setBrowserPushMessage("");
+    if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
+      setBrowserPushMessage("Browser push is not supported in this browser.");
+      return;
+    }
+    try {
+      const permission = await Notification.requestPermission();
+      if (permission !== "granted") {
+        setBrowserPushMessage("Notification permission was not granted.");
+        return;
+      }
+      const keyResponse = await fetch("/api/push/public-key");
+      const keyResult = (await keyResponse.json()) as {
+        publicKey?: string;
+        error?: string;
+      };
+      if (!keyResponse.ok || !keyResult.publicKey) {
+        setBrowserPushMessage(
+          keyResult.error ?? "Browser push is not configured.",
+        );
+        return;
+      }
+      const registration = await navigator.serviceWorker.register("/sw.js");
+      await navigator.serviceWorker.ready;
+      const subscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(keyResult.publicKey),
+      });
+      const response = await fetch("/api/push/subscribe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(subscription),
+      });
+      if (!response.ok) {
+        setBrowserPushMessage("Subscription could not be saved.");
+        return;
+      }
+      setPushNotifications(true);
+      setBrowserPushMessage("Browser push enabled.");
+    } catch {
+      setBrowserPushMessage("Browser push could not be enabled.");
+    }
+  }
+
+  async function disableBrowserPush() {
+    setBrowserPushMessage("");
+    try {
+      const registration =
+        await navigator.serviceWorker.getRegistration("/sw.js");
+      const subscription =
+        await registration?.pushManager.getSubscription();
+      await subscription?.unsubscribe();
+      await fetch("/api/push/subscribe", { method: "DELETE" });
+      setPushNotifications(false);
+      setBrowserPushMessage("Browser push disabled.");
+    } catch {
+      setBrowserPushMessage("Browser push could not be disabled.");
+    }
+  }
+
+  async function saveNotificationPreferences(
+    event: FormEvent<HTMLFormElement>,
+  ) {
+    event.preventDefault();
+    setNotificationMessage("");
+    try {
+      const response = await fetch("/api/notifications", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          emailEnabled: emailNotifications,
+          smsEnabled: smsNotifications,
+          pushEnabled: pushNotifications,
+          phone: notificationPhone.trim() || undefined,
+        }),
+      });
+      const result = (await response.json()) as { error?: string };
+      if (!response.ok) {
+        setNotificationMessage(
+          result.error ?? "Notification preferences could not be saved.",
+        );
+        return;
+      }
+      setNotificationMessage("Notification preferences saved.");
+    } catch {
+      setNotificationMessage("The notification service is unavailable.");
+    }
+  }
 
   async function logout() {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -239,6 +405,90 @@ export default function AccountDashboard({
         <section className="account-section">
           <div className="account-section-heading">
             <div>
+              <p className="eyebrow">Communication preferences</p>
+              <h2>Notifications</h2>
+            </div>
+          </div>
+          <form
+            className="notification-preferences"
+            onSubmit={saveNotificationPreferences}
+          >
+            <label>
+              <input
+                type="checkbox"
+                checked={emailNotifications}
+                onChange={(event) =>
+                  setEmailNotifications(event.target.checked)
+                }
+              />
+              Email notifications
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={smsNotifications}
+                onChange={(event) =>
+                  setSmsNotifications(event.target.checked)
+                }
+              />
+              SMS notifications
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={pushNotifications}
+                onChange={(event) =>
+                  setPushNotifications(event.target.checked)
+                }
+              />
+              Push notifications
+            </label>
+            <label className="notification-phone">
+              <span>SMS phone number</span>
+              <input
+                type="tel"
+                value={notificationPhone}
+                onChange={(event) =>
+                  setNotificationPhone(event.target.value)
+                }
+                placeholder="+351..."
+              />
+            </label>
+            <button type="submit">Save notification preferences</button>
+            {notificationMessage && (
+              <p className="notification-message">{notificationMessage}</p>
+            )}
+          </form>
+          <div className="browser-push-controls">
+            <button type="button" onClick={enableBrowserPush}>
+              Enable browser push
+            </button>
+            <button type="button" onClick={disableBrowserPush}>
+              Disable browser push
+            </button>
+            {browserPushMessage && <p>{browserPushMessage}</p>}
+          </div>
+          <div className="notification-feed" aria-live="polite">
+            <h3>Live notification center</h3>
+            {liveNotifications.length === 0 ? (
+              <p>No notifications yet.</p>
+            ) : (
+              liveNotifications.map((notification) => (
+                <article className="notification-feed-item" key={notification.id}>
+                  <strong>{notification.subject ?? notification.eventType}</strong>
+                  <p>{notification.body}</p>
+                  <span>
+                    {notification.channel} · {notification.status}
+                  </span>
+                </article>
+              ))
+            )}
+          </div>
+        </section>
+
+        <section className="account-section">
+          <div className="account-section-heading">
+            <div>
               <p className="eyebrow">Your itinerary</p>
               <h2>Upcoming trips</h2>
             </div>
@@ -356,6 +606,8 @@ export default function AccountDashboard({
           )}
         </section>
 
+        <TravelAlertCenter />
+
         {past.length > 0 && (
           <section className="account-section">
             <div className="account-section-heading">
@@ -376,6 +628,14 @@ export default function AccountDashboard({
             </div>
           </section>
         )}
+
+        <SupportCenter
+          bookings={bookings.map(({ id, stayName, checkIn }) => ({
+            id,
+            stayName,
+            checkIn,
+          }))}
+        />
       </main>
 
       <footer>

@@ -10,7 +10,8 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "My trips | Roamora",
-  description: "Manage your Roamora trips, favorites, and saved searches.",
+  description:
+    "Manage your Roamora trips, favorites, saved searches, and travel alerts.",
 };
 
 export default async function AccountPage() {

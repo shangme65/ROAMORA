@@ -9,6 +9,8 @@ type CheckoutPageProps = {
     checkIn?: string;
     checkOut?: string;
     guests?: string;
+    rooms?: string;
+    holdId?: string;
   }>;
 };
 
@@ -25,6 +27,8 @@ export default async function CheckoutPage({
     checkIn,
     checkOut,
     guests,
+    rooms,
+    holdId,
   } = await searchParams;
   const stay = staySlug ? getStayBySlug(staySlug) : undefined;
 
@@ -40,6 +44,7 @@ export default async function CheckoutPage({
       .toISOString()
       .slice(0, 10);
   const parsedGuests = Number(guests);
+  const parsedRooms = Number(rooms);
 
   return (
     <Checkout
@@ -51,6 +56,12 @@ export default async function CheckoutPage({
           ? parsedGuests
           : 2
       }
+      rooms={
+        Number.isInteger(parsedRooms) && parsedRooms >= 1 && parsedRooms <= 4
+          ? parsedRooms
+          : 1
+      }
+      holdId={holdId}
     />
   );
 }

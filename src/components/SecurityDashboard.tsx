@@ -113,6 +113,7 @@ export default function SecurityDashboard() {
         </Link>
         <nav aria-label="Security navigation">
           <Link href="/moderation">Reviews</Link>
+          <Link href="/audit">Audit &amp; reconciliation</Link>
           <span>Identity & fraud</span>
         </nav>
         <span className="secure-label">Security review</span>

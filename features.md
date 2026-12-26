@@ -8,13 +8,13 @@ These features are required for the website to provide a usable end-to-end booki
 
 ### Flight search and comparison
 
-- One-way, round-trip, and multi-city journeys
+- One-way, round-trip, and multi-city journeys (Amadeus multi-city search supports 2–6 legs; see [FLIGHT_SEARCH.md](./FLIGHT_SEARCH.md))
 - Economy, premium economy, business, and first class
 - Passenger count and traveler types
 - Stops, airlines, baggage, departure times, and duration filters
-- Flexible dates and nearby-airport searches
+- Flexible dates and nearby-airport searches (Amadeus; ±3 days and metro-area airports; see [FLIGHT_SEARCH.md](./FLIGHT_SEARCH.md))
 - Date or route-based price calendar
-- Direct airline and partner booking options
+- Partner flight-order booking through Amadeus with Stripe card authorization and capture after provider acceptance; live ticket issuance depends on Amadeus production and consolidator access (see [FLIGHT_SEARCH.md](./FLIGHT_SEARCH.md))
 
 ### Hotel and private-home search
 
@@ -24,6 +24,11 @@ These features are required for the website to provide a usable end-to-end booki
 - Map and list views
 - Free-cancellation and pay-later filters
 - Flexible-date and "Anywhere" discovery
+
+The current search uses Roamora's seeded stay catalog and PostgreSQL nightly
+inventory, not a third-party lodging supplier. Flexible searches check the
+selected dates and up to three days on either side; map markers show approximate
+regions rather than exact property addresses.
 
 ### Listing and property detail pages
 
@@ -41,6 +46,7 @@ These features are required for the website to provide a usable end-to-end booki
 ### Booking and payment
 
 - Secure checkout with card and digital wallet support
+- Flight and stay payments use Stripe Elements with server-side price checks. Stay payments require an active room hold and are finalized idempotently by the booking API or Stripe webhook; cancellation refunds are sent through Stripe.
 - Multiple currencies and localized payment methods
 - Automatic currency conversion with clear exchange rates
 - Booking hold or instant confirmation
@@ -48,13 +54,13 @@ These features are required for the website to provide a usable end-to-end booki
 - Voucher and discount-code support
 - Price and availability validation before payment
 - Fraud prevention and secure payment-token storage
-- Payment splitting or installment options where suitable
+- Payment splitting or installment options where suitable (not yet implemented)
 
 ### Traveler accounts and trip management
 
 - Account creation and guest checkout
 - Saved searches and favorite properties
-- Price-drop and availability alerts
+- Price-drop and availability alerts (stay-specific; checked hourly by a scheduled processor; see [TRAVEL_ALERTS.md](./TRAVEL_ALERTS.md))
 - Complete trip dashboard
 - Flight, hotel, and home bookings in one itinerary
 - Mobile boarding passes and booking vouchers
@@ -188,12 +194,15 @@ Use this sequence to reduce risk and validate the product in stages.
 5. Automated email, SMS, and push notifications
 6. Customer support and dispute handling
 7. Audit logs, reconciliation, and compliance controls
+   - Current foundation: redacted application audit events and internal booking/refund consistency checks.
+   - External payment settlement matching requires a real payment-provider integration; this foundation is not a compliance certification.
 
 ### Third: improve conversion and retention
 
 1. Saved searches and favorites
 2. Price-drop and availability alerts
 3. Flexible-date and nearby-airport search
+   - Implemented with Amadeus city/airport search and live offer queries across a ±3-day window.
 4. Multiple currencies and localized payment methods
 5. Dynamic flight-and-hotel bundles
 6. Loyalty program

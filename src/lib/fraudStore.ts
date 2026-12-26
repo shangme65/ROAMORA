@@ -54,20 +54,46 @@ export async function createFraudSignal(input: {
   const id = randomUUID();
   const status: FraudStatus =
     input.decision === "allow" ? "resolved" : "pending";
+  const auditEventId = randomUUID();
   const rows = (await sql`
-    INSERT INTO fraud_signals (
-      id, booking_id, account_id, score, level, reasons,
-      decision, status, ip_address, user_agent
-    ) VALUES (
-      ${id}, ${input.bookingId}, ${input.accountId ?? null},
-      ${input.score}, ${input.level}, ${JSON.stringify(input.reasons)}::jsonb,
-      ${input.decision}, ${status}, ${input.ipAddress ?? null},
-      ${input.userAgent ?? null}
+    WITH fraud_row AS (
+      INSERT INTO fraud_signals (
+        id, booking_id, account_id, score, level, reasons,
+        decision, status, ip_address, user_agent
+      ) VALUES (
+        ${id}, ${input.bookingId}, ${input.accountId ?? null},
+        ${input.score}, ${input.level}, ${JSON.stringify(input.reasons)}::jsonb,
+        ${input.decision}, ${status}, ${input.ipAddress ?? null},
+        ${input.userAgent ?? null}
+      )
+      RETURNING
+        id, booking_id, account_id, score, level, reasons,
+        decision, status, ip_address, user_agent, created_at, reviewed_at
+    ), audit_event AS (
+      INSERT INTO audit_events (
+        id, actor_type, actor_id, action, entity_type, entity_id, metadata
+      )
+      SELECT
+        ${auditEventId},
+        CASE WHEN account_id IS NULL THEN 'anonymous' ELSE 'account' END,
+        account_id, 'fraud.signal.created', 'fraud_signal', id::text,
+        jsonb_build_object(
+          'score', score,
+          'level', level,
+          'decision', decision
+        )
+      FROM fraud_row
+      RETURNING id
     )
-    RETURNING
-      id, booking_id, account_id, score, level, reasons,
-      decision, status, ip_address, user_agent,
-      created_at::text AS created_at, reviewed_at::text AS reviewed_at
+    SELECT
+      fraud_row.id, fraud_row.booking_id, fraud_row.account_id,
+      fraud_row.score, fraud_row.level, fraud_row.reasons,
+      fraud_row.decision, fraud_row.status, fraud_row.ip_address,
+      fraud_row.user_agent,
+      fraud_row.created_at::text AS created_at,
+      fraud_row.reviewed_at::text AS reviewed_at
+    FROM fraud_row
+    JOIN audit_event ON TRUE
   `) as DbFraudRow[];
   return rows[0] ? mapFraud(rows[0]) : undefined;
 }
@@ -92,14 +118,35 @@ export async function reviewFraudSignal(
   decision: FraudDecision,
 ) {
   const sql = getDatabase();
+  const auditEventId = randomUUID();
   const rows = (await sql`
-    UPDATE fraud_signals
-    SET status = ${status}, decision = ${decision}, reviewed_at = NOW()
-    WHERE id = ${id} AND status = 'pending'
-    RETURNING
-      id, booking_id, account_id, score, level, reasons,
-      decision, status, ip_address, user_agent,
-      created_at::text AS created_at, reviewed_at::text AS reviewed_at
+    WITH fraud_row AS (
+      UPDATE fraud_signals
+      SET status = ${status}, decision = ${decision}, reviewed_at = NOW()
+      WHERE id = ${id} AND status = 'pending'
+      RETURNING
+        id, booking_id, account_id, score, level, reasons,
+        decision, status, ip_address, user_agent, created_at, reviewed_at
+    ), audit_event AS (
+      INSERT INTO audit_events (
+        id, actor_type, action, entity_type, entity_id, metadata
+      )
+      SELECT
+        ${auditEventId}, 'staff', 'fraud.signal.reviewed',
+        'fraud_signal', id::text,
+        jsonb_build_object('status', status, 'decision', decision)
+      FROM fraud_row
+      RETURNING id
+    )
+    SELECT
+      fraud_row.id, fraud_row.booking_id, fraud_row.account_id,
+      fraud_row.score, fraud_row.level, fraud_row.reasons,
+      fraud_row.decision, fraud_row.status, fraud_row.ip_address,
+      fraud_row.user_agent,
+      fraud_row.created_at::text AS created_at,
+      fraud_row.reviewed_at::text AS reviewed_at
+    FROM fraud_row
+    JOIN audit_event ON TRUE
   `) as DbFraudRow[];
   return rows[0] ? mapFraud(rows[0]) : undefined;
 }

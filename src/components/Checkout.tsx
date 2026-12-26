@@ -1,27 +1,128 @@
 "use client";
 
+import {
+  Elements,
+  PaymentElement,
+  useElements,
+  useStripe,
+} from "@stripe/react-stripe-js";
+import { loadStripe } from "@stripe/stripe-js";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { FormEvent, useMemo, useState } from "react";
-import { Stay } from "../data/stays";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import type { FormEvent } from "react";
+import type { Stay } from "../data/stays";
+import {
+  calculateStayPrice,
+  stayCurrencyRates,
+} from "../lib/stayPricing";
+import type { StayCurrency } from "../lib/stayPricing";
 
-type PaymentMethod = "card" | "wallet";
-type CurrencyCode = "USD" | "EUR" | "GBP";
+const stripePublishableKey =
+  process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY?.trim();
+const stripePromise = stripePublishableKey
+  ? loadStripe(stripePublishableKey)
+  : null;
 
-const currencies: Record<
-  CurrencyCode,
-  { symbol: string; rate: number; name: string }
-> = {
-  USD: { symbol: "$", rate: 1, name: "US Dollar" },
-  EUR: { symbol: "€", rate: 0.92, name: "Euro" },
-  GBP: { symbol: "£", rate: 0.79, name: "British Pound" },
+const currencies: Record<StayCurrency, { symbol: string; name: string }> = {
+  USD: { symbol: "$", name: "US Dollar" },
+  EUR: { symbol: "€", name: "Euro" },
+  GBP: { symbol: "£", name: "British Pound" },
 };
+
+type StripeStayPaymentProps = {
+  paymentIntentId: string;
+  paymentConfirmed: boolean;
+  returnUrl: string;
+  isSubmitting: boolean;
+  onPaymentConfirmed: (paymentIntentId: string) => void;
+  onComplete: (paymentIntentId: string) => Promise<void>;
+};
+
+function StripeStayPayment({
+  paymentIntentId,
+  paymentConfirmed,
+  returnUrl,
+  isSubmitting,
+  onPaymentConfirmed,
+  onComplete,
+}: StripeStayPaymentProps) {
+  const stripe = useStripe();
+  const elements = useElements();
+  const [isConfirming, setIsConfirming] = useState(false);
+  const [error, setError] = useState("");
+
+  async function confirmPayment() {
+    setError("");
+    if (paymentConfirmed) {
+      await onComplete(paymentIntentId);
+      return;
+    }
+    if (!stripe || !elements) {
+      setError("Secure payment is still loading. Please try again.");
+      return;
+    }
+
+    setIsConfirming(true);
+    try {
+      const { error: paymentError, paymentIntent } =
+        await stripe.confirmPayment({
+          elements,
+          confirmParams: { return_url: returnUrl },
+          redirect: "if_required",
+        });
+      if (paymentError) {
+        setError(paymentError.message ?? "Your payment could not be confirmed.");
+        return;
+      }
+      if (paymentIntent?.status === "succeeded") {
+        onPaymentConfirmed(paymentIntent.id);
+        await onComplete(paymentIntent.id);
+        return;
+      }
+      if (paymentIntent?.status === "processing") {
+        setError(
+          "Your payment is processing. Keep this page open while we confirm your booking.",
+        );
+        return;
+      }
+      setError(
+        "Your payment is not complete. Follow any instructions from your bank and try again.",
+      );
+    } catch {
+      setError("Secure payment is unavailable. Please try again.");
+    } finally {
+      setIsConfirming(false);
+    }
+  }
+
+  return (
+    <>
+      <PaymentElement options={{ layout: "tabs" }} />
+      {error && <p className="checkout-error" role="alert">{error}</p>}
+      <button
+        className="pay-button"
+        type="button"
+        disabled={!stripe || !elements || isSubmitting || isConfirming}
+        onClick={() => void confirmPayment()}
+      >
+        {isConfirming || isSubmitting
+          ? "Confirming payment..."
+          : paymentConfirmed
+            ? "Retry booking confirmation"
+            : "Pay and confirm booking"}
+      </button>
+    </>
+  );
+}
 
 type CheckoutProps = {
   stay: Stay;
   checkIn: string;
   checkOut: string;
   guests: number;
+  rooms: number;
+  holdId?: string;
 };
 
 export default function Checkout({
@@ -29,19 +130,28 @@ export default function Checkout({
   checkIn,
   checkOut,
   guests,
+  rooms,
+  holdId,
 }: CheckoutProps) {
   const router = useRouter();
-  const [paymentMethod, setPaymentMethod] =
-    useState<PaymentMethod>("card");
-  const [currency, setCurrency] = useState<CurrencyCode>("USD");
+  const searchParams = useSearchParams();
+  const [currency, setCurrency] = useState<StayCurrency>("USD");
   const [voucher, setVoucher] = useState("");
   const [voucherApplied, setVoucherApplied] = useState(false);
   const [voucherError, setVoucherError] = useState("");
-  const [installments, setInstallments] = useState(false);
-  const [splitPayment, setSplitPayment] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
-
+  const [notice, setNotice] = useState("");
+  const [clientSecret, setClientSecret] = useState("");
+  const [paymentReturnUrl, setPaymentReturnUrl] = useState("");
+  const [paymentIntentId, setPaymentIntentId] = useState("");
+  const [paymentConfirmed, setPaymentConfirmed] = useState(false);
+  const requestId = useRef<string | null>(
+    searchParams.get("paymentRequestId"),
+  );
+  const returnIntentHandled = useRef("");
+  const returnedPaymentIntent = searchParams.get("payment_intent");
+  const returnStatus = searchParams.get("redirect_status");
   const nights = Math.max(
     1,
     Math.round(
@@ -50,25 +160,15 @@ export default function Checkout({
         86_400_000,
     ),
   );
-  const subtotal = stay.price * nights;
-  const cleaningFee = stay.cleaningFee;
-  const taxes = Math.round(subtotal * stay.taxRate);
-  const voucherDiscount = voucherApplied ? Math.round(subtotal * 0.1) : 0;
-  const totalUsd = subtotal + cleaningFee + taxes - voucherDiscount;
+  const price = calculateStayPrice({
+    stay,
+    nights,
+    rooms,
+    currency,
+    voucher: voucherApplied ? voucher : undefined,
+  });
   const selectedCurrency = currencies[currency];
-  const convertedTotal = totalUsd * selectedCurrency.rate;
-
-  const paymentSchedule = useMemo(
-    () =>
-      installments
-        ? [
-            { label: "Today", amount: convertedTotal / 3 },
-            { label: "In 30 days", amount: convertedTotal / 3 },
-            { label: "In 60 days", amount: convertedTotal / 3 },
-          ]
-        : [],
-    [convertedTotal, installments],
-  );
+  const convertedTotal = price.total;
 
   function applyVoucher() {
     if (voucher.trim().toUpperCase() === "ROAMORA10") {
@@ -80,34 +180,65 @@ export default function Checkout({
     setVoucherError("This voucher is not valid. Try ROAMORA10.");
   }
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function completeBooking(intentId: string) {
     setError("");
+    setNotice("");
     setIsSubmitting(true);
-
-    const form = event.currentTarget;
-    const cardNumber = (
-      form.elements.namedItem("cardNumber") as HTMLInputElement | null
-    )?.value.replace(/\s/g, "");
-    const expiry = (
-      form.elements.namedItem("expiry") as HTMLInputElement | null
-    )?.value;
-
-    if (
-      paymentMethod === "card" &&
-      (cardNumber?.length !== 16 || !/^\d{2}\/\d{2}$/.test(expiry ?? ""))
-    ) {
-      setError("Enter a valid 16-digit card number and MM/YY expiry.");
-      setIsSubmitting(false);
-      return;
-    }
-
-    const formData = new FormData(form);
     try {
       const response = await fetch("/api/bookings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ paymentIntentId: intentId }),
+      });
+      const result = (await response.json()) as {
+        booking?: { id: string };
+        url?: string;
+        pending?: boolean;
+        message?: string;
+        error?: string;
+      };
+      if (response.status === 202 && result.pending) {
+        setNotice(
+          result.message ?? "Payment is processing. Your booking will update shortly.",
+        );
+        return;
+      }
+      if (!response.ok || !result.booking || !result.url) {
+        setError(result.error ?? "The paid booking could not be confirmed.");
+        return;
+      }
+      router.push(result.url);
+    } catch {
+      setError("Booking confirmation is unavailable. Retry confirmation; do not pay again.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  async function handleContinue(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    setNotice("");
+    if (!stripePublishableKey) {
+      setError(
+        "Stripe checkout is not configured. Add NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY to .env.",
+      );
+      return;
+    }
+    if (!holdId) {
+      setError("Your room hold is missing. Return to the stay page and try again.");
+      return;
+    }
+    if (!requestId.current) requestId.current = crypto.randomUUID();
+    setIsSubmitting(true);
+
+    const formData = new FormData(event.currentTarget);
+    try {
+      const response = await fetch("/api/stays/payments/intent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          requestId: requestId.current,
           staySlug: stay.slug,
           firstName: String(formData.get("firstName") ?? ""),
           lastName: String(formData.get("lastName") ?? ""),
@@ -116,33 +247,63 @@ export default function Checkout({
           checkIn,
           checkOut,
           guests,
-          rooms: 1,
+          rooms,
           currency,
-          paymentMethod,
+          paymentMethod: "card",
           voucher: voucherApplied ? voucher : "",
-          installments,
-          splitPayment,
+          holdId,
         }),
       });
       const result = (await response.json()) as {
-        booking?: { id: string };
+        clientSecret?: string;
+        paymentIntentId?: string;
+        bookingId?: string;
         error?: string;
       };
 
-      if (!response.ok || !result.booking) {
-        setError(result.error ?? "The booking could not be created.");
-        setIsSubmitting(false);
+      if (result.bookingId) {
+        router.push(`/bookings/${result.bookingId}`);
         return;
       }
-
-      router.push(`/bookings/${result.booking.id}`);
-    } catch {
-      setError(
-        "The booking service is unavailable. Please try again.",
+      if (
+        !response.ok ||
+        !result.clientSecret ||
+        !result.paymentIntentId
+      ) {
+        setError(result.error ?? "Secure checkout could not be started.");
+        return;
+      }
+      setClientSecret(result.clientSecret);
+      setPaymentIntentId(result.paymentIntentId);
+      const returnUrl = new URL(window.location.href);
+      returnUrl.searchParams.set("paymentRequestId", requestId.current);
+      setPaymentReturnUrl(returnUrl.toString());
+      setNotice(
+        "Your room is held while you complete secure payment. Supported wallets depend on your device and region.",
       );
+    } catch {
+      setError("Secure checkout is unavailable. Please try again.");
+    } finally {
       setIsSubmitting(false);
     }
   }
+
+  useEffect(() => {
+    if (
+      returnStatus !== "succeeded" ||
+      !returnedPaymentIntent ||
+      returnIntentHandled.current === returnedPaymentIntent
+    ) {
+      if (returnStatus && returnStatus !== "succeeded") {
+        setError("Your payment was not completed. Review the details and try again.");
+      }
+      return;
+    }
+    returnIntentHandled.current = returnedPaymentIntent;
+    setPaymentIntentId(returnedPaymentIntent);
+    setPaymentConfirmed(true);
+    void completeBooking(returnedPaymentIntent);
+  }, [returnStatus, returnedPaymentIntent]);
 
   function formatAmount(amount: number) {
     return `${selectedCurrency.symbol}${amount.toFixed(2)}`;
@@ -175,7 +336,7 @@ export default function Checkout({
           </p>
         </div>
 
-          <form className="checkout-layout" onSubmit={handleSubmit}>
+          <form className="checkout-layout" onSubmit={handleContinue}>
             <div className="checkout-main">
               <section className="checkout-section">
                 <div className="checkout-section-title">
@@ -188,11 +349,21 @@ export default function Checkout({
                 <div className="checkout-fields">
                   <label>
                     <span>First name</span>
-                    <input name="firstName" autoComplete="given-name" required />
+                    <input
+                      name="firstName"
+                      autoComplete="given-name"
+                      disabled={Boolean(clientSecret)}
+                      required
+                    />
                   </label>
                   <label>
                     <span>Last name</span>
-                    <input name="lastName" autoComplete="family-name" required />
+                    <input
+                      name="lastName"
+                      autoComplete="family-name"
+                      disabled={Boolean(clientSecret)}
+                      required
+                    />
                   </label>
                   <label>
                     <span>Email address</span>
@@ -200,6 +371,7 @@ export default function Checkout({
                       name="email"
                       type="email"
                       autoComplete="email"
+                      disabled={Boolean(clientSecret)}
                       required
                     />
                   </label>
@@ -209,146 +381,70 @@ export default function Checkout({
                       name="phone"
                       type="tel"
                       autoComplete="tel"
+                      disabled={Boolean(clientSecret)}
                       required
                     />
                   </label>
                 </div>
               </section>
 
-              <section className="checkout-section">
-                <div className="checkout-section-title">
-                  <span>2</span>
-                  <div>
-                    <h2>Payment method</h2>
-                    <p>
-                      Card details are not stored by this demonstration.
-                    </p>
+              {clientSecret && stripePromise && (
+                <section className="checkout-section">
+                  <div className="checkout-section-title">
+                    <span>2</span>
+                    <div>
+                      <h2>Secure payment</h2>
+                      <p>Card details are encrypted and handled by Stripe.</p>
+                    </div>
                   </div>
-                </div>
-                <div className="payment-methods">
-                  <button
-                    className={paymentMethod === "card" ? "is-active" : ""}
-                    type="button"
-                    onClick={() => setPaymentMethod("card")}
+                  <Elements
+                    key={clientSecret}
+                    stripe={stripePromise}
+                    options={{ clientSecret }}
                   >
-                    <span>💳</span>
-                    Credit or debit card
-                  </button>
-                  <button
-                    className={paymentMethod === "wallet" ? "is-active" : ""}
-                    type="button"
-                    onClick={() => setPaymentMethod("wallet")}
-                  >
-                    <span>◉</span>
-                    Digital wallet
-                  </button>
-                </div>
+                    <StripeStayPayment
+                      paymentIntentId={paymentIntentId}
+                      paymentConfirmed={paymentConfirmed}
+                      returnUrl={paymentReturnUrl}
+                      isSubmitting={isSubmitting}
+                      onPaymentConfirmed={(intentId) => {
+                        setPaymentIntentId(intentId);
+                        setPaymentConfirmed(true);
+                      }}
+                      onComplete={completeBooking}
+                    />
+                  </Elements>
+                </section>
+              )}
 
-                {paymentMethod === "card" ? (
-                  <div className="checkout-fields card-fields">
-                    <label className="full-field">
-                      <span>Card number</span>
-                      <input
-                        name="cardNumber"
-                        inputMode="numeric"
-                        autoComplete="cc-number"
-                        placeholder="1234 5678 9012 3456"
-                        maxLength={19}
-                        required
-                      />
-                    </label>
-                    <label>
-                      <span>Expiry</span>
-                      <input
-                        name="expiry"
-                        inputMode="numeric"
-                        autoComplete="cc-exp"
-                        placeholder="MM/YY"
-                        maxLength={5}
-                        required
-                      />
-                    </label>
-                    <label>
-                      <span>Security code</span>
-                      <input
-                        name="securityCode"
-                        inputMode="numeric"
-                        autoComplete="cc-csc"
-                        placeholder="CVC"
-                        maxLength={4}
-                        required
-                      />
-                    </label>
-                    <label className="full-field">
-                      <span>Name on card</span>
-                      <input
-                        name="cardName"
-                        autoComplete="cc-name"
-                        required
-                      />
-                    </label>
-                  </div>
-                ) : (
-                  <div className="wallet-panel">
-                    <strong>Wallet authorization</strong>
-                    <p>
-                      In production, this launches your selected wallet provider
-                      and receives a one-time payment token.
-                    </p>
-                  </div>
-                )}
-              </section>
-
-              <section className="checkout-section">
-                <div className="checkout-section-title">
-                  <span>3</span>
-                  <div>
-                    <h2>Payment options</h2>
-                    <p>Choose a suitable way to complete your payment.</p>
-                  </div>
-                </div>
-                <label className="option-checkbox">
-                  <input
-                    type="checkbox"
-                    checked={installments}
-                    onChange={(event) =>
-                      setInstallments(event.target.checked)
-                    }
-                  />
-                  <span>
-                    <strong>Pay in 3 installments</strong>
-                    <small>Availability depends on your payment provider.</small>
-                  </span>
-                </label>
-                <label className="option-checkbox">
-                  <input
-                    type="checkbox"
-                    checked={splitPayment}
-                    onChange={(event) =>
-                      setSplitPayment(event.target.checked)
-                    }
-                  />
-                  <span>
-                    <strong>Split payment with a travel companion</strong>
-                    <small>Send a secure payment invitation after booking.</small>
-                  </span>
-                </label>
-              </section>
-
-              {error && <p className="checkout-error">{error}</p>}
-              <button
-                className="pay-button"
-                type="submit"
-                disabled={isSubmitting}
-              >
-                {isSubmitting
-                  ? "Validating payment..."
-                  : `Pay ${formatAmount(convertedTotal)}`}
-              </button>
+              {error && <p className="checkout-error" role="alert">{error}</p>}
+              {notice && <p className="checkout-notice" role="status">{notice}</p>}
+              {paymentConfirmed && !clientSecret && paymentIntentId ? (
+                <button
+                  className="pay-button"
+                  type="button"
+                  disabled={isSubmitting}
+                  onClick={() => void completeBooking(paymentIntentId)}
+                >
+                  {isSubmitting
+                    ? "Confirming booking..."
+                    : "Retry booking confirmation"}
+                </button>
+              ) : !clientSecret ? (
+                <button
+                  className="pay-button"
+                  type="submit"
+                  disabled={isSubmitting || !stripePublishableKey}
+                >
+                  {isSubmitting
+                    ? "Preparing secure payment..."
+                    : `Continue to payment · ${formatAmount(convertedTotal)}`}
+                </button>
+              ) : null}
               <p className="payment-disclaimer">
-                Production payments require a PCI-compliant provider and
-                server-side fraud checks. This interface does not transmit or
-                store real card details.
+                Card and supported digital-wallet payments are processed by
+                Stripe. Roamora never receives or stores card numbers or
+                security codes.
               </p>
             </div>
 
@@ -363,15 +459,17 @@ export default function Checkout({
               <h2>{stay.name}</h2>
               <p>
                 {nights} night{nights === 1 ? "" : "s"} · {guests} guest
-                {guests === 1 ? "" : "s"} · 1 room
+                {guests === 1 ? "" : "s"} · {rooms} room
+                {rooms === 1 ? "" : "s"}
               </p>
 
               <label className="currency-field">
                 <span>Currency</span>
                 <select
                   value={currency}
+                  disabled={Boolean(clientSecret)}
                   onChange={(event) =>
-                    setCurrency(event.target.value as CurrencyCode)
+                    setCurrency(event.target.value as StayCurrency)
                   }
                 >
                   {Object.entries(currencies).map(([code, details]) => (
@@ -383,7 +481,7 @@ export default function Checkout({
               </label>
 
               <div className="exchange-note">
-                1 USD = {selectedCurrency.rate.toFixed(2)} {currency}
+                1 USD = {stayCurrencyRates[currency].toFixed(2)} {currency}
               </div>
 
               <div className="voucher-form">
@@ -391,11 +489,16 @@ export default function Checkout({
                   <span>Voucher or discount code</span>
                   <input
                     value={voucher}
+                    disabled={Boolean(clientSecret)}
                     onChange={(event) => setVoucher(event.target.value)}
                     placeholder="Enter code"
                   />
                 </label>
-                <button type="button" onClick={applyVoucher}>
+                <button
+                  type="button"
+                  onClick={applyVoucher}
+                  disabled={Boolean(clientSecret)}
+                >
                   Apply
                 </button>
               </div>
@@ -408,24 +511,31 @@ export default function Checkout({
 
               <div className="checkout-price-list">
                 <div>
-                  <span>${stay.price} × {nights} nights</span>
-                  <strong>{formatAmount(subtotal * selectedCurrency.rate)}</strong>
+                  <span>
+                    ${stay.price} × {nights} nights × {rooms} room
+                    {rooms === 1 ? "" : "s"}
+                  </span>
+                  <strong>
+                    {formatAmount(price.subtotal * stayCurrencyRates[currency])}
+                  </strong>
                 </div>
                 <div>
                   <span>Cleaning fee</span>
                   <strong>
-                    {formatAmount(cleaningFee * selectedCurrency.rate)}
+                    {formatAmount(price.cleaningFee * stayCurrencyRates[currency])}
                   </strong>
                 </div>
                 <div>
                   <span>Taxes and mandatory charges</span>
-                  <strong>{formatAmount(taxes * selectedCurrency.rate)}</strong>
+                  <strong>
+                    {formatAmount(price.taxes * stayCurrencyRates[currency])}
+                  </strong>
                 </div>
                 {voucherApplied && (
                   <div className="discount-row">
                     <span>Voucher discount</span>
                     <strong>
-                      −{formatAmount(voucherDiscount * selectedCurrency.rate)}
+                      −{formatAmount(price.discount * stayCurrencyRates[currency])}
                     </strong>
                   </div>
                 )}
@@ -434,18 +544,6 @@ export default function Checkout({
                   <strong>{formatAmount(convertedTotal)}</strong>
                 </div>
               </div>
-
-              {installments && (
-                <div className="installment-plan">
-                  <strong>Installment plan</strong>
-                  {paymentSchedule.map((payment) => (
-                    <div key={payment.label}>
-                      <span>{payment.label}</span>
-                      <span>{formatAmount(payment.amount)}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
 
               <div className="checkout-policy">
                 <strong>Cancellation policy</strong>

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
 import { Stay, stayInventory } from "../data/stays";
 import { Review } from "../types/reviews";
@@ -12,18 +13,35 @@ const galleryImages = [
   "https://images.unsplash.com/photo-1600607687920-4e2a09cf159d?auto=format&fit=crop&w=900&q=85",
 ];
 
+function nextDate(value: string) {
+  const date = new Date(`${value}T00:00:00`);
+  date.setDate(date.getDate() + 1);
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
+    .toISOString()
+    .slice(0, 10);
+}
+
 export default function StayDetail({
   stay,
   initialReviews,
+  initialSearch,
 }: {
   stay: Stay;
   initialReviews: Review[];
+  initialSearch?: {
+    checkIn?: string;
+    checkOut?: string;
+    guests: number;
+    rooms: number;
+  };
 }) {
+  const router = useRouter();
   const [showVideo, setShowVideo] = useState(false);
   const [favoriteMessage, setFavoriteMessage] = useState("");
-  const [checkIn, setCheckIn] = useState("");
-  const [checkOut, setCheckOut] = useState("");
-  const [guests, setGuests] = useState(2);
+  const [checkIn, setCheckIn] = useState(initialSearch?.checkIn ?? "");
+  const [checkOut, setCheckOut] = useState(initialSearch?.checkOut ?? "");
+  const [guests, setGuests] = useState(initialSearch?.guests ?? 2);
+  const [rooms, setRooms] = useState(initialSearch?.rooms ?? 1);
   const [reviewError, setReviewError] = useState("");
   const [reviewSuccess, setReviewSuccess] = useState("");
   const [isSubmittingReview, setIsSubmittingReview] = useState(false);
@@ -31,8 +49,18 @@ export default function StayDetail({
   const [reportReason, setReportReason] = useState("spam");
   const [reportDetails, setReportDetails] = useState("");
   const [reportMessage, setReportMessage] = useState("");
+  const [availabilityMessage, setAvailabilityMessage] = useState("");
+  const [isAvailable, setIsAvailable] = useState<boolean | null>(null);
+  const [isCheckingAvailability, setIsCheckingAvailability] =
+    useState(false);
+  const [watchPrice, setWatchPrice] = useState(true);
+  const [watchAvailability, setWatchAvailability] = useState(false);
+  const [alertMessage, setAlertMessage] = useState("");
+  const [alertNeedsLogin, setAlertNeedsLogin] = useState(false);
+  const [isCreatingAlert, setIsCreatingAlert] = useState(false);
 
   useEffect(() => {
+    if (initialSearch?.checkIn && initialSearch.checkOut) return;
     const today = new Date();
     const defaultCheckIn = new Date(today);
     const defaultCheckOut = new Date(today);
@@ -46,6 +74,108 @@ export default function StayDetail({
     setCheckOut(toDateString(defaultCheckOut));
   }, []);
 
+  useEffect(() => {
+    if (!checkIn || !checkOut) return;
+    const controller = new AbortController();
+    setIsCheckingAvailability(true);
+    setAvailabilityMessage("");
+    fetch(
+      `/api/availability?staySlug=${encodeURIComponent(stay.slug)}&checkIn=${checkIn}&checkOut=${checkOut}&rooms=${rooms}`,
+      { signal: controller.signal, cache: "no-store" },
+    )
+      .then((response) => response.json())
+      .then((result: { available?: boolean; error?: string }) => {
+        setIsAvailable(result.available === true);
+        setAvailabilityMessage(
+          result.available
+            ? "Available for these dates"
+            : result.error ?? "Not available for these dates",
+        );
+      })
+      .catch((error) => {
+        if (error.name !== "AbortError") {
+          setAvailabilityMessage("Availability could not be checked.");
+          setIsAvailable(false);
+        }
+      })
+      .finally(() => setIsCheckingAvailability(false));
+    return () => controller.abort();
+  }, [checkIn, checkOut, rooms, stay.slug]);
+
+  async function checkOutWithHold() {
+    if (!isAvailable) return;
+    setIsCheckingAvailability(true);
+    setAvailabilityMessage("");
+    try {
+      const response = await fetch("/api/availability", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          staySlug: stay.slug,
+          checkIn,
+          checkOut,
+          rooms,
+        }),
+      });
+      const result = (await response.json()) as {
+        hold?: { id: string };
+        error?: string;
+      };
+      if (!response.ok || !result.hold) {
+        setAvailabilityMessage(
+          result.error ?? "Those dates are no longer available.",
+        );
+        setIsAvailable(false);
+        return;
+      }
+      router.push(
+        `/checkout?stay=${stay.slug}&checkIn=${checkIn}&checkOut=${checkOut}&guests=${guests}&rooms=${rooms}&holdId=${result.hold.id}`,
+      );
+    } catch {
+      setAvailabilityMessage("A temporary hold could not be created.");
+    } finally {
+      setIsCheckingAvailability(false);
+    }
+  }
+
+  async function createTravelAlert() {
+    setAlertMessage("");
+    setAlertNeedsLogin(false);
+    setIsCreatingAlert(true);
+    try {
+      const response = await fetch("/api/account/alerts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          staySlug: stay.slug,
+          checkIn,
+          checkOut,
+          rooms,
+          watchPrice,
+          watchAvailability,
+        }),
+      });
+      const result = (await response.json()) as {
+        alert?: { id: string };
+        error?: string;
+      };
+      if (response.status === 401) {
+        setAlertNeedsLogin(true);
+        setAlertMessage("Sign in to save this alert.");
+        return;
+      }
+      if (!response.ok || !result.alert) {
+        setAlertMessage(result.error ?? "Your alert could not be saved.");
+        return;
+      }
+      setAlertMessage("Alert saved. Manage it anytime from your account.");
+    } catch {
+      setAlertMessage("Your alert could not be saved. Please try again.");
+    } finally {
+      setIsCreatingAlert(false);
+    }
+  }
+
   const nights =
     checkIn && checkOut
       ? Math.max(
@@ -57,7 +187,7 @@ export default function StayDetail({
           ),
         )
       : 5;
-  const subtotal = stay.price * nights;
+  const subtotal = stay.price * nights * rooms;
   const taxes = Math.round(subtotal * stay.taxRate);
   const total = subtotal + stay.cleaningFee + taxes;
   const related = stayInventory
@@ -501,8 +631,8 @@ export default function StayDetail({
                   value={checkIn}
                   onChange={(event) => {
                     setCheckIn(event.target.value);
-                    if (checkOut < event.target.value) {
-                      setCheckOut(event.target.value);
+                    if (checkOut <= event.target.value) {
+                      setCheckOut(nextDate(event.target.value));
                     }
                   }}
                 />
@@ -512,7 +642,7 @@ export default function StayDetail({
                 <input
                   type="date"
                   aria-label="Check-out date"
-                  min={checkIn}
+                  min={checkIn ? nextDate(checkIn) : undefined}
                   value={checkOut}
                   onChange={(event) => setCheckOut(event.target.value)}
                 />
@@ -524,23 +654,102 @@ export default function StayDetail({
                 value={guests}
                 onChange={(event) => setGuests(Number(event.target.value))}
               >
-                {[1, 2, 3, 4, 5, 6].map((count) => (
+                {Array.from({ length: stay.capacity }, (_, index) => index + 1).map((count) => (
                   <option value={count} key={count}>
                     {count} guest{count === 1 ? "" : "s"}
                   </option>
                 ))}
               </select>
             </label>
-            <Link
+            <label className="booking-guests">
+              <span>Rooms</span>
+              <select
+                value={rooms}
+                onChange={(event) => setRooms(Number(event.target.value))}
+              >
+                {[1, 2, 3, 4].map((count) => (
+                  <option value={count} key={count}>
+                    {count} room{count === 1 ? "" : "s"}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
               className="reserve-button"
-              href={`/checkout?stay=${stay.slug}&checkIn=${checkIn}&checkOut=${checkOut}&guests=${guests}`}
+              type="button"
+              disabled={!isAvailable || isCheckingAvailability}
+              onClick={checkOutWithHold}
             >
-              Check availability
-            </Link>
+              {isCheckingAvailability
+                ? "Checking..."
+                : isAvailable
+                  ? "Continue to checkout"
+                  : "Not available"}
+            </button>
+            {availabilityMessage && (
+              <p className="availability-message">{availabilityMessage}</p>
+            )}
+            <div className="stay-alert-panel">
+              <p className="eyebrow">Travel alerts</p>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={watchPrice}
+                  onChange={(event) => setWatchPrice(event.target.checked)}
+                />
+                Notify me if the listed nightly price drops
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={watchAvailability}
+                  onChange={(event) =>
+                    setWatchAvailability(event.target.checked)
+                  }
+                />
+                Notify me when these dates become available
+              </label>
+              <button
+                className="stay-alert-button"
+                type="button"
+                disabled={
+                  isCreatingAlert ||
+                  (!watchPrice && !watchAvailability) ||
+                  !checkIn ||
+                  !checkOut
+                }
+                onClick={createTravelAlert}
+              >
+                {isCreatingAlert ? "Saving alert..." : "Create alert"}
+              </button>
+              {alertMessage && (
+                <p className="stay-alert-message" role="status">
+                  {alertMessage}
+                  {alertNeedsLogin && (
+                    <>
+                      {" "}
+                      <Link href="/login">Sign in</Link>
+                    </>
+                  )}
+                  {alertMessage.startsWith("Alert saved") && (
+                    <>
+                      {" "}
+                      <Link href="/account#travel-alerts">View alerts</Link>
+                    </>
+                  )}
+                </p>
+              )}
+              <p className="stay-alert-note">
+                Checked hourly against listed rates and live inventory.
+              </p>
+            </div>
             <p className="booking-note">You will not be charged yet.</p>
             <div className="price-breakdown">
               <div>
-                <span>${stay.price} × {nights} nights</span>
+                <span>
+                  ${stay.price} × {nights} nights × {rooms} room
+                  {rooms === 1 ? "" : "s"}
+                </span>
                 <strong>${subtotal}</strong>
               </div>
               <div>

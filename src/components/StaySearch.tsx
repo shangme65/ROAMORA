@@ -7,11 +7,71 @@ import {
   stayInventory,
 } from "../data/stays";
 
+type StaySearchMatch = {
+  staySlug: string;
+  checkIn: string;
+  checkOut: string;
+  offset: number;
+  availableRooms: number;
+};
+
+type SearchDetails = {
+  destination: string;
+  checkIn: string;
+  checkOut: string;
+  guests: number;
+  rooms: number;
+  flexibleDates: boolean;
+};
+
+function getMapPosition(
+  stay: (typeof stayInventory)[number],
+  visibleStays: typeof stayInventory,
+) {
+  const west = -9.55;
+  const east = -6.05;
+  const south = 36.95;
+  const north = 42.1;
+  const nearbyStays = visibleStays.filter(
+    (item) =>
+      Math.abs(item.mapLatitude - stay.mapLatitude) < 0.15 &&
+      Math.abs(item.mapLongitude - stay.mapLongitude) < 0.25,
+  );
+  const nearbyIndex = nearbyStays.findIndex((item) => item.slug === stay.slug);
+  const horizontalOffset =
+    (nearbyIndex - (nearbyStays.length - 1) / 2) * 66;
+  return {
+    left: `${13 + ((stay.mapLongitude - west) / (east - west)) * 72}%`,
+    top: `${80 - ((stay.mapLatitude - south) / (north - south)) * 58}%`,
+    transform: `translate(calc(-50% + ${horizontalOffset}px), -50%)`,
+  };
+}
+
+function getStayHref(
+  match: StaySearchMatch,
+  guests: number,
+  rooms: number,
+) {
+  const query = new URLSearchParams({
+    checkIn: match.checkIn,
+    checkOut: match.checkOut,
+    guests: String(guests),
+    rooms: String(rooms),
+  });
+  return `/stays/${match.staySlug}?${query.toString()}`;
+}
+
 function toLocalDateString(date: Date) {
   const offset = date.getTimezoneOffset();
   return new Date(date.getTime() - offset * 60 * 1000)
     .toISOString()
     .split("T")[0];
+}
+
+function nextDate(value: string) {
+  const date = new Date(`${value}T00:00:00`);
+  date.setDate(date.getDate() + 1);
+  return toLocalDateString(date);
 }
 
 function getDefaultDates() {
@@ -35,11 +95,18 @@ export default function StaySearch() {
   const [guests, setGuests] = useState(2);
   const [rooms, setRooms] = useState(1);
   const [propertyType, setPropertyType] = useState<PropertyType | "All">("All");
-  const [searchDetails, setSearchDetails] = useState({
+  const [searchDetails, setSearchDetails] = useState<SearchDetails>({
     destination: "Lisbon",
+    checkIn: "",
+    checkOut: "",
     guests: 2,
     rooms: 1,
+    flexibleDates: false,
   });
+  const [searchMatches, setSearchMatches] = useState<StaySearchMatch[]>([]);
+  const [hasSearched, setHasSearched] = useState(false);
+  const [searchError, setSearchError] = useState("");
+  const [selectedMapStaySlug, setSelectedMapStaySlug] = useState("");
   const [view, setView] = useState<"list" | "map">("list");
   const [sortBy, setSortBy] = useState("recommended");
   const [maxPrice, setMaxPrice] = useState(300);
@@ -59,7 +126,11 @@ export default function StaySearch() {
   }, []);
 
   const visibleStays = useMemo(() => {
+    const matchesBySlug = new Map(
+      searchMatches.map((match) => [match.staySlug, match]),
+    );
     const filtered = stayInventory.filter((stay) => {
+      if (!matchesBySlug.has(stay.slug)) return false;
       const matchesType =
         propertyType === "All" || stay.type === propertyType;
       const matchesPrice = stay.price <= maxPrice;
@@ -88,6 +159,7 @@ export default function StaySearch() {
       return second.rating - first.rating;
     });
   }, [
+    searchMatches,
     propertyType,
     maxPrice,
     minimumRating,
@@ -97,26 +169,61 @@ export default function StaySearch() {
     sortBy,
   ]);
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setSearchDetails({
-      destination: destination.trim() || "Anywhere",
-      guests,
-      rooms,
-    });
+    setSearchError("");
+    setSearchMatches([]);
     setIsLoading(true);
-    window.setTimeout(() => {
+    try {
+      const response = await fetch("/api/stays/search", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          destination: destination.trim(),
+          checkIn,
+          checkOut,
+          guests,
+          rooms,
+          propertyType,
+          flexibleDates,
+        }),
+      });
+      const result = (await response.json()) as {
+        matches?: StaySearchMatch[];
+        error?: string;
+      };
+      if (!response.ok || !Array.isArray(result.matches)) {
+        setHasSearched(false);
+        setSearchError(result.error ?? "Stay availability could not be searched.");
+        return;
+      }
+
+      setSearchDetails({
+        destination: destination.trim() || "Anywhere",
+        checkIn,
+        checkOut,
+        guests,
+        rooms,
+        flexibleDates,
+      });
+      setSearchMatches(result.matches);
+      setHasSearched(true);
+      setSelectedMapStaySlug("");
+    } catch {
+      setHasSearched(false);
+      setSearchError("The stay search service is unavailable. Please try again.");
+    } finally {
       setIsLoading(false);
       document
         .querySelector("#stay-results")
         ?.scrollIntoView({ behavior: "smooth" });
-    }, 650);
+    }
   }
 
   function handleCheckIn(event: ChangeEvent<HTMLInputElement>) {
     const value = event.target.value;
     setCheckIn(value);
-    if (checkOut < value) setCheckOut(value);
+    if (checkOut <= value) setCheckOut(nextDate(value));
   }
 
   function toggleAmenity(amenity: string) {
@@ -241,7 +348,7 @@ export default function StaySearch() {
                   <input
                     type="date"
                     value={checkOut}
-                    min={checkIn}
+                    min={checkIn ? nextDate(checkIn) : today}
                     onChange={(event) => setCheckOut(event.target.value)}
                     required
                   />
@@ -282,7 +389,7 @@ export default function StaySearch() {
                       )
                     }
                   >
-                    <option>All</option>
+                    <option value="All">All</option>
                     {[
                       "Hotel",
                       "Apartment",
@@ -296,8 +403,12 @@ export default function StaySearch() {
                   </select>
                 </label>
               </div>
-              <button className="search-button" type="submit">
-                Search stays
+              <button
+                className="search-button"
+                type="submit"
+                disabled={isLoading}
+              >
+                {isLoading ? "Searching..." : "Search stays"}
               </button>
             </form>
           </div>
@@ -309,10 +420,13 @@ export default function StaySearch() {
               <p className="eyebrow">Places to stay</p>
               <h2>{searchDetails.destination}</h2>
               <p>
+                {searchDetails.checkIn && searchDetails.checkOut
+                  ? `${searchDetails.checkIn} to ${searchDetails.checkOut} · `
+                  : ""}
                 {searchDetails.guests} guest
                 {searchDetails.guests === 1 ? "" : "s"} · {searchDetails.rooms}{" "}
                 room{searchDetails.rooms === 1 ? "" : "s"}
-                {flexibleDates ? " · Flexible dates" : ""}
+                {searchDetails.flexibleDates ? " · Flexible dates" : ""}
               </p>
             </div>
             <div className="results-controls">
@@ -424,66 +538,150 @@ export default function StaySearch() {
                   <p>Searching available stays...</p>
                 </div>
               )}
+              {!isLoading && searchError && (
+                <div className="empty-state" role="alert">
+                  <h3>Search unavailable</h3>
+                  <p>{searchError}</p>
+                </div>
+              )}
+              {!isLoading && !searchError && !hasSearched && (
+                <div className="empty-state">
+                  <h3>Ready to explore?</h3>
+                  <p>
+                    Choose your dates and search to see stays with available
+                    rooms.
+                  </p>
+                </div>
+              )}
               {!isLoading && view === "list" && visibleStays.length > 0 && (
                 <div className="stay-list">
-                  {visibleStays.map((stay) => (
-                    <article className="stay-card" key={stay.name}>
-                      <div
-                        className="stay-photo"
-                        style={{ backgroundColor: stay.color }}
-                        aria-label={`${stay.name} property preview`}
-                      >
-                        <span>{stay.type}</span>
-                      </div>
-                      <div className="stay-card-copy">
-                        <p className="stay-location">{stay.location}</p>
-                        <h3>{stay.name}</h3>
-                        <p>
-                          {stay.type} · Up to {stay.capacity} guests
-                        </p>
-                        <div className="amenity-tags">
-                          {stay.amenities.slice(0, 3).map((amenity) => (
-                            <span key={amenity}>{amenity}</span>
-                          ))}
+                  {visibleStays.map((stay) => {
+                    const match = searchMatches.find(
+                      (item) => item.staySlug === stay.slug,
+                    );
+                    if (!match) return null;
+                    return (
+                      <article className="stay-card" key={stay.name}>
+                        <div
+                          className="stay-photo"
+                          style={{ backgroundColor: stay.color }}
+                          aria-label={`${stay.name} property preview`}
+                        >
+                          <span>{stay.type}</span>
                         </div>
-                        <div className="stay-card-bottom">
-                          <span className="rating">★ {stay.rating}</span>
-                          <span>
-                            <strong>${stay.price}</strong> / night
-                          </span>
+                        <div className="stay-card-copy">
+                          <p className="stay-location">{stay.location}</p>
+                          <h3>{stay.name}</h3>
+                          <p>
+                            {stay.type} · Up to {stay.capacity} guests ·{" "}
+                            {match.availableRooms} available room
+                            {match.availableRooms === 1 ? "" : "s"}
+                          </p>
+                          <p>
+                            {match.checkIn} to {match.checkOut}
+                            {match.offset !== 0
+                              ? ` · ${match.offset > 0 ? "+" : ""}${match.offset} days`
+                              : ""}
+                          </p>
+                          <div className="amenity-tags">
+                            {stay.amenities.slice(0, 3).map((amenity) => (
+                              <span key={amenity}>{amenity}</span>
+                            ))}
+                          </div>
+                          <div className="stay-card-bottom">
+                            <span className="rating">★ {stay.rating}</span>
+                            <span>
+                              <strong>${stay.price}</strong> / night
+                            </span>
+                          </div>
+                          <Link
+                            className="stay-card-link"
+                            href={getStayHref(
+                              match,
+                              searchDetails.guests,
+                              searchDetails.rooms,
+                            )}
+                          >
+                            View stay
+                          </Link>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+              {!isLoading && view === "map" && visibleStays.length > 0 && (
+                <>
+                  <div
+                    className="stay-map"
+                    role="group"
+                    aria-label={`Approximate locations of available stays in ${searchDetails.destination}`}
+                  >
+                    <div className="map-label">
+                      Approximate regions · {searchDetails.destination}
+                    </div>
+                    {visibleStays.map((stay) => {
+                      const position = getMapPosition(stay, visibleStays);
+                      return (
+                        <button
+                          className={`map-pin${selectedMapStaySlug === stay.slug ? " is-selected" : ""}`}
+                          style={position}
+                          type="button"
+                          key={stay.slug}
+                          aria-pressed={selectedMapStaySlug === stay.slug}
+                          aria-label={`${stay.name}: $${stay.price} per night`}
+                          onClick={() => setSelectedMapStaySlug(stay.slug)}
+                        >
+                          ${stay.price}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {(() => {
+                    const stay = visibleStays.find(
+                      (item) => item.slug === selectedMapStaySlug,
+                    );
+                    const match = searchMatches.find(
+                      (item) => item.staySlug === selectedMapStaySlug,
+                    );
+                    if (!stay || !match) return null;
+                    return (
+                      <article className="map-stay-preview">
+                        <div>
+                          <p className="stay-location">{stay.location}</p>
+                          <h3>{stay.name}</h3>
+                          <p>
+                            ${stay.price} / night · {match.availableRooms}{" "}
+                            available room{match.availableRooms === 1 ? "" : "s"}
+                          </p>
                         </div>
                         <Link
                           className="stay-card-link"
-                          href={`/stays/${stay.slug}`}
+                          href={getStayHref(
+                            match,
+                            searchDetails.guests,
+                            searchDetails.rooms,
+                          )}
                         >
                           View stay
                         </Link>
-                      </div>
-                    </article>
-                  ))}
-                </div>
+                      </article>
+                    );
+                  })()}
+                </>
               )}
-              {!isLoading && view === "map" && (
-                <div className="mock-map">
-                  <div className="map-label">Explore {searchDetails.destination}</div>
-                  {visibleStays.map((stay, index) => (
-                    <button
-                      className={`map-pin pin-${index + 1}`}
-                      type="button"
-                      key={stay.name}
-                      onClick={() =>
-                        window.alert(`${stay.name} · $${stay.price} / night`)
-                      }
-                    >
-                      ${stay.price}
-                    </button>
-                  ))}
-                </div>
-              )}
-              {!isLoading && visibleStays.length === 0 && (
+              {!isLoading && hasSearched && !searchError && visibleStays.length === 0 && (
                 <div className="empty-state">
-                  <h3>No stays match these filters</h3>
-                  <p>Try raising the price limit or clearing a filter.</p>
+                  <h3>
+                    {searchMatches.length === 0
+                      ? "No stays are available for this search"
+                      : "No stays match these filters"}
+                  </h3>
+                  <p>
+                    {searchMatches.length === 0
+                      ? "Try different dates, a nearby destination, or choose Anywhere."
+                      : "Try raising the price limit or clearing a filter."}
+                  </p>
                 </div>
               )}
             </div>
