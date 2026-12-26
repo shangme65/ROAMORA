@@ -8,14 +8,48 @@ export const stayCurrencyRates = {
 
 export type StayCurrency = keyof typeof stayCurrencyRates;
 
+export function getAverageNightlyRate(nightlyRates: number[]) {
+  if (
+    nightlyRates.length === 0 ||
+    nightlyRates.some((rate) => !Number.isFinite(rate) || rate <= 0)
+  ) {
+    throw new Error("At least one valid nightly rate is required.");
+  }
+  return (
+    Math.round(
+      (nightlyRates.reduce((total, rate) => total + rate, 0) /
+        nightlyRates.length) *
+        100,
+    ) / 100
+  );
+}
+
 export function calculateStayPrice(input: {
   stay: Pick<Stay, "price" | "cleaningFee" | "taxRate">;
   nights: number;
   rooms: number;
   currency: StayCurrency;
   voucher?: string;
+  nightlyRates?: number[];
 }) {
-  const subtotal = input.stay.price * input.nights * input.rooms;
+  if (
+    !Number.isInteger(input.nights) ||
+    input.nights < 1 ||
+    !Number.isInteger(input.rooms) ||
+    input.rooms < 1 ||
+    (input.nightlyRates !== undefined &&
+      (input.nightlyRates.length !== input.nights ||
+        input.nightlyRates.some(
+          (rate) => !Number.isFinite(rate) || rate <= 0,
+        )))
+  ) {
+    throw new Error("Stay pricing inputs are invalid.");
+  }
+
+  const subtotal =
+    (input.nightlyRates
+      ? input.nightlyRates.reduce((total, rate) => total + rate, 0)
+      : input.stay.price * input.nights) * input.rooms;
   const taxes = Math.round(subtotal * input.stay.taxRate);
   const cleaningFee = input.stay.cleaningFee;
   const discount =

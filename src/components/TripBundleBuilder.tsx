@@ -16,6 +16,8 @@ type StaySearchMatch = {
   checkOut: string;
   offset: number;
   availableRooms: number;
+  averageNightlyRate: number;
+  nightlyRates: number[];
 };
 
 function localDateString(date: Date) {
@@ -141,6 +143,7 @@ export default function TripBundleBuilder() {
             nights: nightsBetween(match.checkIn, match.checkOut),
             rooms,
             currency: "USD",
+            nightlyRates: match.nightlyRates,
           }).total;
           return [{ stay, match, price }];
         })

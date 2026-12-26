@@ -3,6 +3,10 @@ import "server-only";
 import { getDatabase } from "./db";
 import type { BookingInput, Booking } from "./bookingStore";
 
+export type StayPaymentBookingInput = BookingInput & {
+  nightlyRates?: number[];
+};
+
 export type StayPaymentDraftStatus =
   | "pending"
   | "confirmed"
@@ -15,7 +19,7 @@ export type StayPaymentDraft = {
   requestId: string;
   requestHash: string;
   paymentIntentId?: string;
-  bookingInput?: BookingInput;
+  bookingInput?: StayPaymentBookingInput;
   amountMinor: number;
   currency: Booking["currency"];
   reviewRequired: boolean;
@@ -27,7 +31,7 @@ type StayPaymentDraftRow = {
   request_id: string;
   request_hash: string;
   payment_intent_id: string | null;
-  booking_input: BookingInput | null;
+  booking_input: StayPaymentBookingInput | null;
   amount_minor: number;
   currency: Booking["currency"];
   review_required: boolean;
@@ -98,7 +102,7 @@ export async function createStayPaymentDraft(input: {
   id: string;
   requestId: string;
   requestHash: string;
-  bookingInput?: BookingInput;
+  bookingInput?: StayPaymentBookingInput;
   amountMinor: number;
   currency: Booking["currency"];
   reviewRequired: boolean;

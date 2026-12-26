@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import type { SavedSearch } from "../lib/accountStore";
 import type { Booking } from "../lib/bookingStore";
 import type { LoyaltySummary } from "../lib/loyaltyStore";
 import { getStayBySlug } from "../data/stays";
+import { getPersonalizedStayRecommendations } from "../lib/stayRecommendations";
 import type { IdentityVerification } from "../types/trust";
 import SupportCenter from "./SupportCenter";
 import TravelAlertCenter from "./TravelAlertCenter";
@@ -315,6 +316,15 @@ export default function AccountDashboard({
       booking.status === "cancelled" ||
       booking.checkOut < new Date().toISOString().slice(0, 10),
   );
+  const recommendations = useMemo(
+    () =>
+      getPersonalizedStayRecommendations({
+        favorites,
+        savedSearches,
+        bookings,
+      }),
+    [favorites, savedSearches, bookings],
+  );
 
   return (
     <>
@@ -338,6 +348,9 @@ export default function AccountDashboard({
           <p className="eyebrow">Traveler dashboard</p>
           <h1>Welcome, {account.firstName}</h1>
           <p>{account.email}</p>
+          <Link className="partner-account-cta" href="/partners">
+            List your property
+          </Link>
         </section>
 
         {error && <p className="account-error">{error}</p>}
@@ -656,6 +669,53 @@ export default function AccountDashboard({
             <div className="account-empty">
               <h3>No saved searches</h3>
               <p>Save a stay search to return to it from your dashboard.</p>
+            </div>
+          )}
+        </section>
+
+        <section className="account-section">
+          <div className="account-section-heading">
+            <div>
+              <p className="eyebrow">Picked for you</p>
+              <h2>Recommended stays</h2>
+            </div>
+            <span>{recommendations.length} suggestions</span>
+          </div>
+          <p className="recommendation-context">
+            Suggestions are based on your saved searches, favorite properties,
+            and confirmed stays. Prices and availability are checked when you
+            open a property.
+          </p>
+          {recommendations.length > 0 ? (
+            <div className="favorite-grid">
+              {recommendations.map(({ stay, reason }) => (
+                <article
+                  className="favorite-card recommendation-card"
+                  key={stay.slug}
+                >
+                  <div
+                    className="favorite-photo"
+                    style={{ backgroundColor: stay.color }}
+                  >
+                    <span>{stay.type}</span>
+                  </div>
+                  <div>
+                    <p>{stay.location}</p>
+                    <h3>{stay.name}</h3>
+                    <span>
+                      ★ {stay.rating} · ${stay.price} / night
+                    </span>
+                    <span className="recommendation-reason">{reason}</span>
+                    <Link href={`/stays/${stay.slug}`}>Explore stay</Link>
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <div className="account-empty">
+              <h3>We’ve shown you every stay in this collection</h3>
+              <p>Explore the stays page to find another destination.</p>
+              <Link href="/stays">Explore stays</Link>
             </div>
           )}
         </section>

@@ -486,6 +486,7 @@ export default function FlightSearch() {
           <a href="/">Flights</a>
           <a href="/stays">Stays</a>
           <Link href="/trips">Build a trip</Link>
+          <Link href="/partners">Partner with us</Link>
           <a href="#about">About</a>
         </nav>
         <Link className="account-button" href="/account">

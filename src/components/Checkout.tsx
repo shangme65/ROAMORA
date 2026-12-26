@@ -120,6 +120,7 @@ type CheckoutProps = {
   stay: Stay;
   checkIn: string;
   checkOut: string;
+  initialNightlyRates: number[];
   guests: number;
   rooms: number;
   holdId?: string;
@@ -129,6 +130,7 @@ export default function Checkout({
   stay,
   checkIn,
   checkOut,
+  initialNightlyRates,
   guests,
   rooms,
   holdId,
@@ -146,6 +148,7 @@ export default function Checkout({
   const [paymentReturnUrl, setPaymentReturnUrl] = useState("");
   const [paymentIntentId, setPaymentIntentId] = useState("");
   const [paymentConfirmed, setPaymentConfirmed] = useState(false);
+  const [nightlyRates, setNightlyRates] = useState(initialNightlyRates);
   const requestId = useRef<string | null>(
     searchParams.get("paymentRequestId"),
   );
@@ -166,6 +169,8 @@ export default function Checkout({
     rooms,
     currency,
     voucher: voucherApplied ? voucher : undefined,
+    nightlyRates:
+      nightlyRates.length === nights ? nightlyRates : undefined,
   });
   const selectedCurrency = currencies[currency];
   const convertedTotal = price.total;
@@ -258,6 +263,7 @@ export default function Checkout({
         clientSecret?: string;
         paymentIntentId?: string;
         bookingId?: string;
+        nightlyRates?: number[];
         error?: string;
       };
 
@@ -275,6 +281,9 @@ export default function Checkout({
       }
       setClientSecret(result.clientSecret);
       setPaymentIntentId(result.paymentIntentId);
+      if (Array.isArray(result.nightlyRates)) {
+        setNightlyRates(result.nightlyRates);
+      }
       const returnUrl = new URL(window.location.href);
       returnUrl.searchParams.set("paymentRequestId", requestId.current);
       setPaymentReturnUrl(returnUrl.toString());
@@ -512,8 +521,8 @@ export default function Checkout({
               <div className="checkout-price-list">
                 <div>
                   <span>
-                    ${stay.price} × {nights} nights × {rooms} room
-                    {rooms === 1 ? "" : "s"}
+                    Accommodation · {nights} night{nights === 1 ? "" : "s"} ·{" "}
+                    {rooms} room{rooms === 1 ? "" : "s"}
                   </span>
                   <strong>
                     {formatAmount(price.subtotal * stayCurrencyRates[currency])}

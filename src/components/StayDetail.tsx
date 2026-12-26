@@ -4,6 +4,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
 import { Stay, stayInventory } from "../data/stays";
+import {
+  calculateStayPrice,
+  getAverageNightlyRate,
+} from "../lib/stayPricing";
 import { Review } from "../types/reviews";
 
 const galleryImages = [
@@ -50,6 +54,7 @@ export default function StayDetail({
   const [reportDetails, setReportDetails] = useState("");
   const [reportMessage, setReportMessage] = useState("");
   const [availabilityMessage, setAvailabilityMessage] = useState("");
+  const [nightlyRates, setNightlyRates] = useState<number[]>([]);
   const [isAvailable, setIsAvailable] = useState<boolean | null>(null);
   const [isCheckingAvailability, setIsCheckingAvailability] =
     useState(false);
@@ -79,12 +84,38 @@ export default function StayDetail({
     const controller = new AbortController();
     setIsCheckingAvailability(true);
     setAvailabilityMessage("");
+    setNightlyRates([]);
     fetch(
       `/api/availability?staySlug=${encodeURIComponent(stay.slug)}&checkIn=${checkIn}&checkOut=${checkOut}&rooms=${rooms}`,
       { signal: controller.signal, cache: "no-store" },
     )
-      .then((response) => response.json())
-      .then((result: { available?: boolean; error?: string }) => {
+      .then(async (response) => {
+        const result = (await response.json()) as {
+          available?: boolean;
+          nightlyRates?: number[];
+          error?: string;
+        };
+        if (!response.ok) {
+          throw new Error(result.error ?? "Availability could not be checked.");
+        }
+        return result;
+      })
+      .then((result) => {
+        const stayNights = Math.round(
+          (new Date(`${checkOut}T00:00:00Z`).getTime() -
+            new Date(`${checkIn}T00:00:00Z`).getTime()) /
+            86_400_000,
+        );
+        if (
+          !Array.isArray(result.nightlyRates) ||
+          result.nightlyRates.length !== stayNights ||
+          result.nightlyRates.some(
+            (rate) => !Number.isFinite(rate) || rate <= 0,
+          )
+        ) {
+          throw new Error("Date-specific rates could not be loaded.");
+        }
+        setNightlyRates(result.nightlyRates);
         setIsAvailable(result.available === true);
         setAvailabilityMessage(
           result.available
@@ -94,7 +125,11 @@ export default function StayDetail({
       })
       .catch((error) => {
         if (error.name !== "AbortError") {
-          setAvailabilityMessage("Availability could not be checked.");
+          setAvailabilityMessage(
+            error instanceof Error
+              ? error.message
+              : "Availability could not be checked.",
+          );
           setIsAvailable(false);
         }
       })
@@ -187,9 +222,18 @@ export default function StayDetail({
           ),
         )
       : 5;
-  const subtotal = stay.price * nights * rooms;
-  const taxes = Math.round(subtotal * stay.taxRate);
-  const total = subtotal + stay.cleaningFee + taxes;
+  const currentNightlyRates =
+    nightlyRates.length === nights ? nightlyRates : undefined;
+  const price = calculateStayPrice({
+    stay,
+    nights,
+    rooms,
+    currency: "USD",
+    nightlyRates: currentNightlyRates,
+  });
+  const averageNightlyRate = currentNightlyRates
+    ? getAverageNightlyRate(currentNightlyRates)
+    : stay.price;
   const related = stayInventory
     .filter((item) => item.slug !== stay.slug)
     .slice(0, 3);
@@ -619,8 +663,8 @@ export default function StayDetail({
 
           <aside className="booking-card">
             <div className="booking-price">
-              <strong>${stay.price}</strong>
-              <span> / night</span>
+              <strong>${averageNightlyRate.toFixed(2)}</strong>
+              <span> avg / night</span>
             </div>
             <div className="booking-dates">
               <label>
@@ -630,6 +674,7 @@ export default function StayDetail({
                   aria-label="Check-in date"
                   value={checkIn}
                   onChange={(event) => {
+                    setNightlyRates([]);
                     setCheckIn(event.target.value);
                     if (checkOut <= event.target.value) {
                       setCheckOut(nextDate(event.target.value));
@@ -644,7 +689,10 @@ export default function StayDetail({
                   aria-label="Check-out date"
                   min={checkIn ? nextDate(checkIn) : undefined}
                   value={checkOut}
-                  onChange={(event) => setCheckOut(event.target.value)}
+                  onChange={(event) => {
+                    setNightlyRates([]);
+                    setCheckOut(event.target.value);
+                  }}
                 />
               </label>
             </div>
@@ -697,7 +745,7 @@ export default function StayDetail({
                   checked={watchPrice}
                   onChange={(event) => setWatchPrice(event.target.checked)}
                 />
-                Notify me if the listed nightly price drops
+                Notify me if the average nightly price drops
               </label>
               <label>
                 <input
@@ -740,17 +788,17 @@ export default function StayDetail({
                 </p>
               )}
               <p className="stay-alert-note">
-                Checked hourly against listed rates and live inventory.
+                Checked hourly against date-specific rates and live inventory.
               </p>
             </div>
             <p className="booking-note">You will not be charged yet.</p>
             <div className="price-breakdown">
               <div>
                 <span>
-                  ${stay.price} × {nights} nights × {rooms} room
-                  {rooms === 1 ? "" : "s"}
+                  Accommodation · {nights} night{nights === 1 ? "" : "s"} ·{" "}
+                  {rooms} room{rooms === 1 ? "" : "s"}
                 </span>
-                <strong>${subtotal}</strong>
+                <strong>${price.subtotal.toFixed(2)}</strong>
               </div>
               <div>
                 <span>Cleaning fee</span>
@@ -758,11 +806,11 @@ export default function StayDetail({
               </div>
               <div>
                 <span>Taxes and mandatory charges</span>
-                <strong>${taxes}</strong>
+                <strong>${price.taxes.toFixed(2)}</strong>
               </div>
               <div className="price-total">
                 <span>Total</span>
-                <strong>${total}</strong>
+                <strong>${price.totalUsd.toFixed(2)}</strong>
               </div>
             </div>
           </aside>

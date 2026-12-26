@@ -8,9 +8,11 @@ import {
 } from "../../../../lib/travelAlertStore";
 import {
   getAvailability,
+  getStayNightlyRates,
   validateStayDates,
 } from "../../../../lib/inventoryStore";
 import { getStayBySlug } from "../../../../data/stays";
+import { getAverageNightlyRate } from "../../../../lib/stayPricing";
 
 export const runtime = "nodejs";
 
@@ -66,6 +68,12 @@ export async function POST(request: Request) {
   const watchAvailability = input?.watchAvailability;
   const stay = typeof staySlug === "string" ? getStayBySlug(staySlug) : undefined;
   const today = new Date().toISOString().slice(0, 10);
+  const nights =
+    typeof checkIn === "string" && typeof checkOut === "string"
+      ? (new Date(`${checkOut}T00:00:00Z`).getTime() -
+          new Date(`${checkIn}T00:00:00Z`).getTime()) /
+        86_400_000
+      : 0;
 
   if (
     !stay ||
@@ -73,6 +81,7 @@ export async function POST(request: Request) {
     typeof checkOut !== "string" ||
     !validateStayDates(checkIn, checkOut) ||
     checkIn < today ||
+    nights > 90 ||
     typeof rooms !== "number" ||
     !Number.isInteger(rooms) ||
     rooms < 1 ||
@@ -96,6 +105,12 @@ export async function POST(request: Request) {
     checkOut,
     rooms,
   );
+  const nightlyRates = await getStayNightlyRates(
+    stay.slug,
+    checkIn,
+    checkOut,
+    stay.price,
+  );
   const alert = await createTravelAlert({
     accountId: account.id,
     staySlug: stay.slug,
@@ -104,7 +119,7 @@ export async function POST(request: Request) {
     rooms,
     watchPrice,
     watchAvailability,
-    currentPrice: stay.price,
+    currentPrice: getAverageNightlyRate(nightlyRates),
     currentlyAvailable: availability.available,
   });
   if (!alert) {

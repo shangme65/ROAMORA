@@ -13,6 +13,8 @@ type StaySearchMatch = {
   checkOut: string;
   offset: number;
   availableRooms: number;
+  averageNightlyRate: number;
+  nightlyRates: number[];
 };
 
 type SearchDetails = {
@@ -130,10 +132,11 @@ export default function StaySearch() {
       searchMatches.map((match) => [match.staySlug, match]),
     );
     const filtered = stayInventory.filter((stay) => {
-      if (!matchesBySlug.has(stay.slug)) return false;
+      const match = matchesBySlug.get(stay.slug);
+      if (!match) return false;
       const matchesType =
         propertyType === "All" || stay.type === propertyType;
-      const matchesPrice = stay.price <= maxPrice;
+      const matchesPrice = Math.max(...match.nightlyRates) <= maxPrice;
       const matchesRating = stay.rating >= minimumRating;
       const matchesAmenities =
         selectedAmenities.length === 0 ||
@@ -154,7 +157,13 @@ export default function StaySearch() {
     });
 
     return [...filtered].sort((first, second) => {
-      if (sortBy === "price") return first.price - second.price;
+      if (sortBy === "price") {
+        const firstRate =
+          matchesBySlug.get(first.slug)?.averageNightlyRate ?? first.price;
+        const secondRate =
+          matchesBySlug.get(second.slug)?.averageNightlyRate ?? second.price;
+        return firstRate - secondRate;
+      }
       if (sortBy === "rating") return second.rating - first.rating;
       return second.rating - first.rating;
     });
@@ -284,6 +293,7 @@ export default function StaySearch() {
           <a href="/">Flights</a>
           <a href="/stays">Stays</a>
           <Link href="/trips">Build a trip</Link>
+          <Link href="/partners">Partner with us</Link>
           <a href="#stay-results">Explore</a>
         </nav>
         <Link className="account-button" href="/account">
@@ -472,9 +482,9 @@ export default function StaySearch() {
               <label className="range-filter">
                 <span>Maximum nightly price: ${maxPrice}</span>
                 <input
-                  type="range"
-                  min="80"
-                  max="300"
+                  type="number"
+                  min="0"
+                  max="100000"
                   step="10"
                   value={maxPrice}
                   onChange={(event) => setMaxPrice(Number(event.target.value))}
@@ -592,7 +602,10 @@ export default function StaySearch() {
                           <div className="stay-card-bottom">
                             <span className="rating">★ {stay.rating}</span>
                             <span>
-                              <strong>${stay.price}</strong> / night
+                              <strong>
+                                ${match.averageNightlyRate.toFixed(2)}
+                              </strong>{" "}
+                              avg / night
                             </span>
                           </div>
                           <Link
@@ -622,6 +635,10 @@ export default function StaySearch() {
                       Approximate regions · {searchDetails.destination}
                     </div>
                     {visibleStays.map((stay) => {
+                      const match = searchMatches.find(
+                        (item) => item.staySlug === stay.slug,
+                      );
+                      if (!match) return null;
                       const position = getMapPosition(stay, visibleStays);
                       return (
                         <button
@@ -630,10 +647,10 @@ export default function StaySearch() {
                           type="button"
                           key={stay.slug}
                           aria-pressed={selectedMapStaySlug === stay.slug}
-                          aria-label={`${stay.name}: $${stay.price} per night`}
+                          aria-label={`${stay.name}: average $${match.averageNightlyRate.toFixed(2)} per night`}
                           onClick={() => setSelectedMapStaySlug(stay.slug)}
                         >
-                          ${stay.price}
+                          ${match.averageNightlyRate.toFixed(2)}
                         </button>
                       );
                     })}
@@ -652,7 +669,8 @@ export default function StaySearch() {
                           <p className="stay-location">{stay.location}</p>
                           <h3>{stay.name}</h3>
                           <p>
-                            ${stay.price} / night · {match.availableRooms}{" "}
+                            ${match.averageNightlyRate.toFixed(2)} avg / night ·{" "}
+                            {match.availableRooms}{" "}
                             available room{match.availableRooms === 1 ? "" : "s"}
                           </p>
                         </div>

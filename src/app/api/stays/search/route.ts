@@ -133,7 +133,10 @@ export async function POST(request: Request) {
     });
 
   const availability = await getStayWindowAvailability(
-    stays.map((stay) => stay.slug),
+    stays.map((stay) => ({
+      staySlug: stay.slug,
+      defaultRate: stay.price,
+    })),
     windows,
   );
   const matches = stays.flatMap((stay) => {

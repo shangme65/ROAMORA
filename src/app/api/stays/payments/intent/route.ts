@@ -9,6 +9,7 @@ import { hasDatabaseConnection } from "../../../../../lib/db";
 import {
   getActiveAvailabilityHold,
   getAvailability,
+  getStayNightlyRates,
   releaseAvailabilityHold,
   validateStayDates,
 } from "../../../../../lib/inventoryStore";
@@ -182,6 +183,12 @@ export async function POST(request: Request) {
   const account = await getSessionAccount(
     cookieStore.get("roamora_session")?.value,
   );
+  const nightlyRates = await getStayNightlyRates(
+    staySlug,
+    checkIn,
+    checkOut,
+    stay.price,
+  );
   const bookingInput = {
     accountId: account?.id,
     holdId,
@@ -199,6 +206,7 @@ export async function POST(request: Request) {
     voucher: voucher === "ROAMORA10" ? voucher : undefined,
     installments: false,
     splitPayment: false,
+    nightlyRates,
   };
   const price = calculateStayPrice({
     stay,
@@ -206,6 +214,7 @@ export async function POST(request: Request) {
     rooms,
     currency: bookingInput.currency,
     voucher: bookingInput.voucher,
+    nightlyRates: bookingInput.nightlyRates,
   });
   const amountMinor = Math.round(price.total * 100);
   if (!Number.isInteger(amountMinor) || amountMinor < 50 || amountMinor > 99_999_999) {
@@ -215,8 +224,9 @@ export async function POST(request: Request) {
     );
   }
 
+  const { nightlyRates: _nightlyRates, ...requestBookingInput } = bookingInput;
   const requestHash = createHash("sha256")
-    .update(JSON.stringify({ bookingInput, amountMinor }))
+    .update(JSON.stringify({ bookingInput: requestBookingInput, amountMinor }))
     .digest("hex");
   let draft = await getStayPaymentDraftByRequestId(requestId);
   if (draft && draft.requestHash !== requestHash) {
@@ -426,6 +436,7 @@ export async function POST(request: Request) {
         clientSecret: paymentIntent.client_secret,
         paymentIntentId: paymentIntent.id,
         requestId,
+        nightlyRates: draft.bookingInput?.nightlyRates ?? nightlyRates,
       },
       { headers: { "Cache-Control": "no-store" } },
     );

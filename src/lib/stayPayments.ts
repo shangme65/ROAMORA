@@ -143,6 +143,7 @@ export async function completeStayPayment(
   if (!bookingInput?.holdId) {
     throw new Error("The stay payment draft is missing its booking details.");
   }
+  const { nightlyRates, ...bookingDetails } = bookingInput;
   const stay = getStayBySlug(bookingInput.staySlug);
   const hold = await getActiveAvailabilityHold(bookingInput.holdId);
   if (
@@ -167,8 +168,9 @@ export async function completeStayPayment(
     rooms: bookingInput.rooms,
     currency: bookingInput.currency,
     voucher: bookingInput.voucher,
+    nightlyRates,
   });
-  if (price.total * 100 !== draft.amountMinor) {
+  if (Math.round(price.total * 100) !== draft.amountMinor) {
     await refundAndRelease(paymentIntent, draft.id, bookingInput.holdId);
     return { status: "refunded" };
   }
@@ -186,7 +188,7 @@ export async function completeStayPayment(
   }
 
   const booking: Booking = {
-    ...bookingInput,
+    ...bookingDetails,
     id: draft.id,
     paymentIntentId: paymentIntent.id,
     stayName: stay.name,

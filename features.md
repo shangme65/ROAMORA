@@ -133,6 +133,7 @@ Build these features after the MVP is stable and the core booking flow has been 
 - Hotel and property onboarding
 - Room, rate, availability, and inventory management
 - Calendar synchronization
+  - Staff can import public HTTPS iCalendar feeds into room availability and share a private read-only feed of confirmed Roamora bookings. Each imported event blocks one room; external feeds are refreshed on demand, and recurring events are not supported.
 - Commission and payout management
 - Host messaging and booking requests
 - Property performance dashboard
@@ -210,11 +211,14 @@ Use this sequence to reduce risk and validate the product in stages.
 6. Loyalty program
    - Account dashboard awards 100 points per confirmed, paid booking made after enrollment; balance and recent activity are visible, with redemption deferred.
 7. Personalized recommendations
+   - Account dashboard ranks catalog stays using saved destinations, favorites, and confirmed stay history; prices and availability are verified when opening a property.
 
 ### Fourth: grow the supply side
 
 1. Hotel and property onboarding
+   - Signed-in accounts can submit a property for staff review; approval does not publish or make the property bookable.
 2. Room, rate, and availability management
+   - Staff can set date-range room capacity and USD nightly rates for public catalog stays; searches, quotes, stay pages, checkout, and price alerts use the date-specific rates.
 3. Calendar synchronization
 4. Host and hotel management portals
 5. Commission and payout management

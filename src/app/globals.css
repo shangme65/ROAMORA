@@ -1016,6 +1016,17 @@ footer p {
   accent-color: var(--green);
 }
 
+.range-filter input[type="number"] {
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--white);
+  color: var(--ink);
+  font: inherit;
+}
+
 .stay-filters > .field {
   margin: 18px 0;
 }
@@ -2904,8 +2915,19 @@ footer p {
   font-weight: 500;
 }
 
-.account-heading > p:last-child {
+.account-heading > p {
   color: var(--muted);
+}
+
+.partner-account-cta {
+  display: inline-block;
+  margin-top: 8px;
+  padding: 10px 15px;
+  border-radius: 8px;
+  background: var(--green);
+  color: var(--white);
+  text-decoration: none;
+  font-weight: 800;
 }
 
 .account-section {
@@ -3003,6 +3025,241 @@ footer p {
 
 .loyalty-empty {
   margin: 0;
+}
+
+.partner-page {
+  width: min(1040px, calc(100% - 40px));
+  margin: auto;
+  padding: 54px 0 88px;
+}
+
+.partner-intro {
+  max-width: 760px;
+  margin-bottom: 30px;
+}
+
+.partner-intro h1 {
+  margin: 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(2.6rem, 6vw, 4.6rem);
+  font-weight: 500;
+  line-height: 1;
+}
+
+.partner-intro > p:last-child,
+.partner-no-applications {
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.partner-panel {
+  padding: 26px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--white);
+  box-shadow: var(--shadow);
+}
+
+.partner-account {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 24px;
+}
+
+.partner-account > span {
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.partner-application-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.partner-application-form > label:not(.partner-authorization) {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.partner-application-form label > span,
+.partner-review-notes > span {
+  color: var(--muted);
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.partner-application-form input:not([type="checkbox"]),
+.partner-application-form select,
+.partner-application-form textarea,
+.partner-review-notes textarea {
+  width: 100%;
+  min-height: 46px;
+  padding: 11px 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--white);
+  color: var(--ink);
+  font: inherit;
+}
+
+.partner-application-form textarea,
+.partner-review-notes textarea {
+  resize: vertical;
+}
+
+.partner-description,
+.partner-authorization,
+.partner-review-notice,
+.partner-form-error,
+.partner-form-message,
+.partner-application-form > button {
+  grid-column: 1 / -1;
+}
+
+.partner-authorization {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  line-height: 1.5;
+}
+
+.partner-authorization input {
+  margin-top: 4px;
+}
+
+.partner-review-notice,
+.partner-form-error,
+.partner-form-message {
+  margin: 0;
+  line-height: 1.55;
+}
+
+.partner-review-notice,
+.partner-form-message {
+  color: var(--muted);
+}
+
+.partner-form-error {
+  color: #9e322e;
+  font-weight: 700;
+}
+
+.partner-application-form > button,
+.partner-review-actions button {
+  justify-self: start;
+  padding: 12px 18px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--green);
+  color: var(--white);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 800;
+}
+
+.partner-application-form > button:disabled,
+.partner-review-actions button:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+
+.partner-applications {
+  margin-top: 54px;
+  padding-top: 34px;
+  border-top: 1px solid var(--border);
+}
+
+.partner-application-list {
+  display: grid;
+  gap: 12px;
+}
+
+.partner-application-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 18px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--white);
+}
+
+.partner-application-card > div {
+  display: grid;
+  gap: 5px;
+}
+
+.partner-application-card > div > span {
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.partner-application-card p {
+  margin: 6px 0 0;
+}
+
+.partner-status {
+  display: inline-block;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #edf0ee;
+  color: var(--ink);
+  font-size: 0.76rem;
+  font-weight: 800;
+  text-transform: capitalize;
+}
+
+.partner-status.status-pending {
+  background: #fff2d8;
+  color: #785419;
+}
+
+.partner-status.status-approved {
+  background: #e4f3ec;
+  color: var(--green);
+}
+
+.partner-status.status-rejected {
+  background: #f8e8e6;
+  color: #9e322e;
+}
+
+.partner-review-message {
+  padding: 12px 15px;
+  border-radius: 9px;
+  background: #e4f3ec;
+  color: var(--green);
+}
+
+.partner-website,
+.partner-phone,
+.partner-submitted {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.partner-description {
+  white-space: pre-wrap;
+  line-height: 1.6;
+}
+
+.partner-review-notes {
+  display: grid;
+  gap: 8px;
+}
+
+.partner-review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.partner-review-actions button:last-child {
+  background: #9e322e;
 }
 
 .trip-grid,
@@ -3122,6 +3379,21 @@ footer p {
   display: flex;
   gap: 9px;
   align-items: center;
+}
+
+.recommendation-context {
+  max-width: 760px;
+  margin: -8px 0 20px;
+  color: var(--muted);
+  line-height: 1.55;
+}
+
+.recommendation-card .recommendation-reason {
+  display: block;
+  margin-top: 8px;
+  color: var(--green);
+  font-size: 0.82rem;
+  font-weight: 700;
 }
 
 .favorite-card button,
@@ -3622,6 +3894,10 @@ footer p {
     grid-template-columns: 1fr;
   }
 
+  .support-queue-layout {
+    grid-template-columns: 1fr;
+  }
+
   .trip-builder-results {
     grid-template-columns: 1fr;
   }
@@ -3722,8 +3998,23 @@ footer p {
   }
 
   .trip-builder-form-grid,
-  .trip-option-columns {
+  .trip-option-columns,
+  .partner-application-form {
     grid-template-columns: 1fr;
+  }
+
+  .partner-page {
+    width: calc(100% - 28px);
+    padding-top: 36px;
+  }
+
+  .partner-panel {
+    padding: 18px;
+  }
+
+  .partner-application-card {
+    align-items: flex-start;
+    flex-direction: column;
   }
 
   .stay-results-heading,
@@ -4357,6 +4648,270 @@ footer p {
   background: var(--white);
 }
 
+.inventory-management-page {
+  width: min(1200px, calc(100% - 40px));
+  margin: auto;
+  padding: 64px 0 100px;
+}
+
+.inventory-key-panel {
+  margin-bottom: 22px;
+}
+
+.inventory-management-panel,
+.inventory-table-section {
+  margin-top: 22px;
+  padding: 22px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--white);
+}
+
+.inventory-management-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.inventory-management-form label {
+  display: grid;
+  gap: 7px;
+}
+
+.inventory-management-form label > span {
+  color: var(--muted);
+  font-size: 0.73rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.inventory-management-form input,
+.inventory-management-form select {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--white);
+  color: var(--ink);
+  font: inherit;
+}
+
+.inventory-default-rate,
+.inventory-safety-note {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+  line-height: 1.6;
+}
+
+.inventory-safety-note {
+  padding: 12px 14px;
+  border-radius: 9px;
+  background: var(--paper);
+}
+
+.inventory-form-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.inventory-form-actions button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--green);
+  color: var(--white);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 800;
+}
+
+.inventory-form-actions .secondary-button {
+  border: 1px solid var(--border);
+  background: var(--white);
+  color: var(--ink);
+}
+
+.inventory-form-actions button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.inventory-message,
+.inventory-empty {
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.inventory-table-section .account-section-heading {
+  margin-bottom: 14px;
+}
+
+.inventory-table-scroll {
+  overflow-x: auto;
+}
+
+.inventory-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.inventory-table th,
+.inventory-table td {
+  padding: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.inventory-table thead th {
+  color: var(--muted);
+  font-size: 0.73rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.inventory-default-label {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.inventory-calendar-description {
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.inventory-calendar-form {
+  display: grid;
+  grid-template-columns: minmax(180px, 0.7fr) minmax(260px, 1.3fr) auto;
+  gap: 12px;
+  align-items: end;
+  margin: 18px 0;
+}
+
+.inventory-calendar-form label,
+.inventory-export-panel label {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+
+.inventory-calendar-form label > span,
+.inventory-export-panel label > span {
+  color: var(--muted);
+  font-size: 0.73rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.inventory-calendar-form input,
+.inventory-export-panel input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--white);
+  color: var(--ink);
+  font: inherit;
+}
+
+.inventory-calendar-form button,
+.inventory-feed-actions button,
+.inventory-export-panel button {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--green);
+  color: var(--white);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 800;
+}
+
+.inventory-calendar-form button:disabled,
+.inventory-feed-actions button:disabled,
+.inventory-export-panel button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.inventory-calendar-list {
+  display: grid;
+  gap: 10px;
+  margin: 18px 0;
+}
+
+.inventory-calendar-feed {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.inventory-calendar-feed h3,
+.inventory-calendar-feed p,
+.inventory-export-panel p {
+  margin: 0;
+}
+
+.inventory-calendar-feed h3 {
+  font-size: 1rem;
+}
+
+.inventory-calendar-feed p,
+.inventory-export-panel p {
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.inventory-feed-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.inventory-feed-actions .secondary-button {
+  border: 1px solid var(--border);
+  background: var(--white);
+  color: var(--ink);
+}
+
+.inventory-feed-actions .inventory-danger-button,
+.inventory-export-panel .inventory-danger-button {
+  border: 1px solid #e5c9c5;
+  background: var(--white);
+  color: #9e322e;
+}
+
+.inventory-export-panel {
+  display: grid;
+  gap: 8px;
+  margin-top: 24px;
+  padding: 16px;
+  border-radius: 10px;
+  background: var(--paper);
+}
+
+.inventory-export-panel > button {
+  justify-self: start;
+}
+
 .support-queue-list h2 {
   margin-bottom: 5px;
 }
@@ -4371,6 +4926,18 @@ footer p {
   .support-queue-layout,
   .support-key-panel {
     grid-template-columns: 1fr;
+  }
+
+  .inventory-management-form {
+    grid-template-columns: 1fr;
+  }
+
+  .inventory-calendar-form {
+    grid-template-columns: 1fr;
+  }
+
+  .inventory-management-page {
+    padding-top: 48px;
   }
 
   .support-ticket-list,

@@ -2,7 +2,11 @@ import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getStayBySlug } from "../../../../data/stays";
 import { dispatchNotification } from "../../../../lib/notificationDispatcher";
-import { getAvailability } from "../../../../lib/inventoryStore";
+import {
+  getAvailability,
+  getStayNightlyRates,
+} from "../../../../lib/inventoryStore";
+import { getAverageNightlyRate } from "../../../../lib/stayPricing";
 import { getNotificationPreferences } from "../../../../lib/notificationStore";
 import {
   claimDueTravelAlerts,
@@ -62,7 +66,16 @@ async function processDueAlerts(request: Request) {
       const stay = getStayBySlug(alert.staySlug);
       const today = new Date().toISOString().slice(0, 10);
       const expired = !stay || alert.checkOut <= today;
-      const currentPrice = stay?.price ?? alert.lastSeenPrice;
+      let currentPrice = alert.lastSeenPrice;
+      if (!expired && stay && alert.watchPrice) {
+        const nightlyRates = await getStayNightlyRates(
+          stay.slug,
+          alert.checkIn,
+          alert.checkOut,
+          stay.price,
+        );
+        currentPrice = getAverageNightlyRate(nightlyRates);
+      }
       const availability = expired
         ? false
         : alert.watchAvailability
@@ -108,7 +121,7 @@ async function processDueAlerts(request: Request) {
                 {
                   eventType: "travel.alert.price_drop",
                   subject: `Price dropped: ${stayName}`,
-                  body: `The listed nightly price for ${stayName} dropped from $${alert.lastSeenPrice} to $${currentPrice}. Your dates: ${dates}.`,
+                  body: `The average nightly price for ${stayName} dropped from $${alert.lastSeenPrice} to $${currentPrice}. Your dates: ${dates}.`,
                 },
               ]
             : []),

@@ -106,7 +106,7 @@ export default function TravelAlertCenter() {
                 </span>
                 <p className="travel-alert-details">
                   {alert.watchPrice &&
-                    `Price tracking started at $${alert.baselinePrice}/night; last observed $${alert.lastSeenPrice}/night`}
+                    `Average nightly rate started at $${alert.baselinePrice}/night; last observed $${alert.lastSeenPrice}/night`}
                   {alert.watchPrice && alert.watchAvailability && " · "}
                   {alert.watchAvailability && "Notify when dates become available"}
                   {!alert.enabled && " · This alert is no longer being checked"}

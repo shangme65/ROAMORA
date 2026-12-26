@@ -135,6 +135,8 @@ export default function SupportQueueDashboard() {
         <nav aria-label="Support navigation">
           <Link href="/stays">Stays</Link>
           <Link href="/moderation">Review moderation</Link>
+          <Link href="/inventory/manage">Stay inventory</Link>
+          <Link href="/partners/review">Partner applications</Link>
           <span>Support queue</span>
         </nav>
         <span className="secure-label">Staff access</span>

@@ -2,11 +2,25 @@ import { NextResponse } from "next/server";
 import {
   createAvailabilityHold,
   getAvailability,
+  getStayNightlyRates,
   releaseAvailabilityHold,
+  validateStayDates,
 } from "../../../lib/inventoryStore";
 import { getStayBySlug } from "../../../data/stays";
+import { getAverageNightlyRate } from "../../../lib/stayPricing";
 
 export const runtime = "nodejs";
+
+function isBookableRange(checkIn: string, checkOut: string) {
+  if (!validateStayDates(checkIn, checkOut)) return false;
+  const checkInDate = new Date(`${checkIn}T00:00:00Z`);
+  const today = new Date();
+  today.setUTCHours(0, 0, 0, 0);
+  const nights =
+    (new Date(`${checkOut}T00:00:00Z`).getTime() - checkInDate.getTime()) /
+    86_400_000;
+  return checkInDate >= today && nights <= 90;
+}
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
@@ -14,13 +28,16 @@ export async function GET(request: Request) {
   const checkIn = url.searchParams.get("checkIn");
   const checkOut = url.searchParams.get("checkOut");
   const rooms = Number(url.searchParams.get("rooms") ?? "1");
+  const stay = staySlug ? getStayBySlug(staySlug) : undefined;
 
   if (
-    !staySlug ||
-    !getStayBySlug(staySlug) ||
+    !stay ||
     !checkIn ||
     !checkOut ||
-    !Number.isInteger(rooms)
+    !isBookableRange(checkIn, checkOut) ||
+    !Number.isInteger(rooms) ||
+    rooms < 1 ||
+    rooms > 4
   ) {
     return NextResponse.json(
       { error: "Stay, dates, and room count are required." },
@@ -29,13 +46,27 @@ export async function GET(request: Request) {
   }
 
   const availability = await getAvailability(
-    staySlug,
+    stay.slug,
     checkIn,
     checkOut,
     rooms,
   );
+  const nightlyRates = await getStayNightlyRates(
+    stay.slug,
+    checkIn,
+    checkOut,
+    stay.price,
+  );
   return NextResponse.json(
-    { staySlug, checkIn, checkOut, rooms, ...availability },
+    {
+      staySlug,
+      checkIn,
+      checkOut,
+      rooms,
+      ...availability,
+      nightlyRates,
+      averageNightlyRate: getAverageNightlyRate(nightlyRates),
+    },
     { headers: { "Cache-Control": "no-store" } },
   );
 }
@@ -65,9 +96,11 @@ export async function POST(request: Request) {
     !getStayBySlug(staySlug) ||
     typeof checkIn !== "string" ||
     typeof checkOut !== "string" ||
+    !isBookableRange(checkIn, checkOut) ||
     typeof rooms !== "number" ||
     !Number.isInteger(rooms) ||
-    rooms < 1
+    rooms < 1 ||
+    rooms > 4
   ) {
     return NextResponse.json(
       { error: "A valid stay, date range, and room count are required." },
