@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { FormEvent, useState } from "react";
 import type { SavedSearch } from "../lib/accountStore";
 import type { Booking } from "../lib/bookingStore";
 import { getStayBySlug } from "../data/stays";
+import type { IdentityVerification } from "../types/trust";
 
 type AccountDashboardProps = {
   account: {
@@ -18,6 +19,7 @@ type AccountDashboardProps = {
     createdAt: string;
   };
   bookings: Booking[];
+  identity?: IdentityVerification;
 };
 
 function formatDate(value: string) {
@@ -32,11 +34,15 @@ function formatDate(value: string) {
 export default function AccountDashboard({
   account,
   bookings,
+  identity,
 }: AccountDashboardProps) {
   const router = useRouter();
   const [favorites, setFavorites] = useState(account.favorites);
   const [savedSearches, setSavedSearches] = useState(account.savedSearches);
   const [error, setError] = useState("");
+  const [identityStatus, setIdentityStatus] = useState(identity);
+  const [identityMessage, setIdentityMessage] = useState("");
+  const [isSubmittingIdentity, setIsSubmittingIdentity] = useState(false);
 
   async function logout() {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -77,7 +83,49 @@ export default function AccountDashboard({
       setError(result.error ?? "Saved search could not be removed.");
       return;
     }
+
     setSavedSearches(result.savedSearches ?? []);
+  }
+
+  async function submitIdentity(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setIdentityMessage("");
+    setIsSubmittingIdentity(true);
+    const formData = new FormData(event.currentTarget);
+    try {
+      const response = await fetch("/api/identity", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          documentType: String(formData.get("documentType") ?? ""),
+          countryCode: String(formData.get("countryCode") ?? "")
+            .trim()
+            .toUpperCase(),
+          documentLastFour: String(
+            formData.get("documentLastFour") ?? "",
+          ),
+        }),
+      });
+      const result = (await response.json()) as {
+        verification?: IdentityVerification;
+        error?: string;
+      };
+      if (!response.ok || !result.verification) {
+        setIdentityMessage(
+          result.error ?? "Identity request could not be submitted.",
+        );
+        setIsSubmittingIdentity(false);
+        return;
+      }
+      setIdentityStatus(result.verification);
+      setIdentityMessage(
+        "Verification request submitted for review.",
+      );
+      setIsSubmittingIdentity(false);
+    } catch {
+      setIdentityMessage("The identity service is unavailable.");
+      setIsSubmittingIdentity(false);
+    }
   }
 
   const upcoming = bookings.filter(
@@ -116,6 +164,77 @@ export default function AccountDashboard({
         </section>
 
         {error && <p className="account-error">{error}</p>}
+
+        <section className="account-section identity-section">
+          <div className="account-section-heading">
+            <div>
+              <p className="eyebrow">Trust and safety</p>
+              <h2>Identity verification</h2>
+            </div>
+            <span className={`identity-status status-${identityStatus?.status ?? "none"}`}>
+              {identityStatus?.status ?? "Not submitted"}
+            </span>
+          </div>
+          {identityStatus?.status === "verified" ? (
+            <div className="identity-success">
+              <strong>Identity verified</strong>
+              <p>
+                Your account has completed the verification review.
+              </p>
+            </div>
+          ) : (
+            <form className="identity-form" onSubmit={submitIdentity}>
+              <p>
+                Submit a verification request for manual review. Only the
+                document type, country, and final four digits are stored.
+              </p>
+              <label>
+                <span>Document type</span>
+                <select name="documentType" required>
+                  <option value="passport">Passport</option>
+                  <option value="national-id">National ID</option>
+                  <option value="drivers-license">Driver's license</option>
+                </select>
+              </label>
+              <label>
+                <span>Country code</span>
+                <input
+                  name="countryCode"
+                  placeholder="US"
+                  minLength={2}
+                  maxLength={2}
+                  required
+                />
+              </label>
+              <label>
+                <span>Final four document digits</span>
+                <input
+                  name="documentLastFour"
+                  inputMode="numeric"
+                  pattern="[0-9]{4}"
+                  maxLength={4}
+                  placeholder="1234"
+                  required
+                />
+              </label>
+              <button type="submit" disabled={isSubmittingIdentity}>
+                {isSubmittingIdentity
+                  ? "Submitting..."
+                  : identityStatus?.status === "rejected"
+                    ? "Submit another request"
+                    : "Request verification"}
+              </button>
+              {identityMessage && (
+                <p className="identity-message">{identityMessage}</p>
+              )}
+              {identityStatus?.reviewerNotes && (
+                <p className="identity-review-note">
+                  Review note: {identityStatus.reviewerNotes}
+                </p>
+              )}
+            </form>
+          )}
+        </section>
 
         <section className="account-section">
           <div className="account-section-heading">

@@ -6,6 +6,7 @@ import { getDatabase } from "./db";
 export type BookingStatus = "confirmed" | "cancelled";
 
 export type BookingInput = {
+  accountId?: string;
   staySlug: string;
   firstName: string;
   lastName: string;
@@ -33,7 +34,7 @@ export type Booking = BookingInput & {
   discount: number;
   total: number;
   status: BookingStatus;
-  paymentStatus: "demo-approved";
+  paymentStatus: "demo-approved" | "manual-review" | "blocked";
   createdAt: string;
   cancelledAt?: string;
   refundAmount?: number;
@@ -41,6 +42,7 @@ export type Booking = BookingInput & {
 
 type DbBookingRow = {
   id: string;
+  account_id: string | null;
   stay_slug: string;
   first_name: string;
   last_name: string;
@@ -64,7 +66,7 @@ type DbBookingRow = {
   discount: string | number;
   total: string | number;
   status: BookingStatus;
-  payment_status: "demo-approved";
+  payment_status: Booking["paymentStatus"];
   created_at: string;
   cancelled_at: string | null;
   refund_amount: string | number | null;
@@ -73,6 +75,7 @@ type DbBookingRow = {
 function mapBooking(row: DbBookingRow): Booking {
   return {
     id: row.id,
+    accountId: row.account_id ?? undefined,
     staySlug: row.stay_slug,
     firstName: row.first_name,
     lastName: row.last_name,
@@ -108,7 +111,7 @@ export async function getBooking(id: string) {
   const sql = getDatabase();
   const rows = (await sql`
     SELECT
-      id, stay_slug, first_name, last_name, email, phone,
+      id, account_      id, account_id, stay_slug, first_name, last_name, email, phone,
       check_in::text AS check_in, check_out::text AS check_out,
       guests, rooms, currency, payment_method, voucher,
       installments, split_payment, stay_name, stay_location, nights,
@@ -127,7 +130,7 @@ export async function getBookingsByEmail(email: string) {
   const normalizedEmail = email.trim().toLowerCase();
   const rows = (await sql`
     SELECT
-      id, stay_slug, first_name, last_name, email, phone,
+      id, account_id, stay_slug, first_name, last_name, email, phone,
       check_in::text AS check_in, check_out::text AS check_out,
       guests, rooms, currency, payment_method, voucher,
       installments, split_payment, stay_name, stay_location, nights,
@@ -141,17 +144,32 @@ export async function getBookingsByEmail(email: string) {
   return rows.map(mapBooking);
 }
 
+export async function getRecentBookingCountByEmail(
+  email: string,
+  minutes = 10,
+) {
+  const sql = getDatabase();
+  const rows = (await sql`
+    SELECT COUNT(*)::int AS count
+    FROM bookings
+    WHERE lower(email) = ${email.trim().toLowerCase()}
+      AND created_at >= NOW() - (${minutes} * INTERVAL '1 minute')
+  `) as { count: number }[];
+  return rows[0]?.count ?? 0;
+}
+
 export async function createBooking(booking: Booking) {
   const sql = getDatabase();
   const rows = (await sql`
     INSERT INTO bookings (
-      id, stay_slug, first_name, last_name, email, phone,
+      id, account_id, stay_slug, first_name, last_name, email, phone,
       check_in, check_out, guests, rooms, currency, payment_method,
       voucher, installments, split_payment, stay_name, stay_location,
       nights, subtotal, cleaning_fee, taxes, discount, total,
       status, payment_status, created_at
     ) VALUES (
-      ${booking.id}, ${booking.staySlug}, ${booking.firstName},
+      ${booking.id}, ${booking.accountId ?? null}, ${booking.staySlug},
+      ${booking.firstName},
       ${booking.lastName}, ${booking.email}, ${booking.phone},
       ${booking.checkIn}, ${booking.checkOut}, ${booking.guests},
       ${booking.rooms}, ${booking.currency}, ${booking.paymentMethod},
@@ -162,7 +180,7 @@ export async function createBooking(booking: Booking) {
       ${booking.status}, ${booking.paymentStatus}, ${booking.createdAt}
     )
     RETURNING
-      id, stay_slug, first_name, last_name, email, phone,
+      id, account_id, stay_slug, first_name, last_name, email, phone,
       check_in::text AS check_in, check_out::text AS check_out,
       guests, rooms, currency, payment_method, voucher,
       installments, split_payment, stay_name, stay_location, nights,
@@ -183,7 +201,7 @@ export async function cancelBooking(id: string, refundAmount: number) {
       refund_amount = ${refundAmount}
     WHERE id = ${id} AND status <> 'cancelled'
     RETURNING
-      id, stay_slug, first_name, last_name, email, phone,
+      id, account_id, stay_slug, first_name, last_name, email, phone,
       check_in::text AS check_in, check_out::text AS check_out,
       guests, rooms, currency, payment_method, voucher,
       installments, split_payment, stay_name, stay_location, nights,

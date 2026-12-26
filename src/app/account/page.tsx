@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import AccountDashboard from "../../components/AccountDashboard";
 import { getSessionAccount } from "../../lib/accountStore";
 import { getBookingsByEmail } from "../../lib/bookingStore";
+import { getIdentityVerification } from "../../lib/identityStore";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +22,7 @@ export default async function AccountPage() {
   if (!account) redirect("/login");
 
   const bookings = await getBookingsByEmail(account.email);
+  const identity = await getIdentityVerification(account.id);
   const publicAccount = {
     id: account.id,
     firstName: account.firstName,
@@ -30,5 +32,11 @@ export default async function AccountPage() {
     savedSearches: account.savedSearches,
     createdAt: account.createdAt,
   };
-  return <AccountDashboard account={publicAccount} bookings={bookings} />;
+  return (
+    <AccountDashboard
+      account={publicAccount}
+      bookings={bookings}
+      identity={identity}
+    />
+  );
 }
