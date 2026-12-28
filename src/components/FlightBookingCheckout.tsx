@@ -21,7 +21,7 @@ type FlightTravelerForm = {
   firstName: string;
   lastName: string;
   dateOfBirth: string;
-  gender: "MALE" | "FEMALE" | "UNSPECIFIED" | "UNDISCLOSED";
+  gender: "MALE" | "FEMALE";
 };
 
 type UpdatedOffer = {
@@ -84,7 +84,7 @@ export default function FlightBookingCheckout({
       firstName: "",
       lastName: "",
       dateOfBirth: "",
-      gender: "UNSPECIFIED",
+      gender: "MALE",
     })),
   );
   const [email, setEmail] = useState("");
@@ -389,9 +389,9 @@ export default function FlightBookingCheckout({
         <p className="flight-checkout-disclaimer">
           Adult travelers only (age 12 or older on departure). Stripe securely
           authorizes your card first; Roamora captures payment only after
-          Amadeus accepts the flight order. Airline ticket issuance and any
-          additional ticketing requirements depend on your Amadeus production
-          and consolidator arrangements.
+          Duffel accepts the flight order. Airline ticket issuance and ticketing
+          requirements depend on your Duffel production access and supplier
+          arrangements.
         </p>
         <label className="flight-ticketing-acknowledgement">
           <input

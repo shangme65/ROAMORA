@@ -403,7 +403,7 @@ export default function Checkout({
                     <span>2</span>
                     <div>
                       <h2>Secure payment</h2>
-                      <p>Card details are encrypted and handled by Stripe.</p>
+                      <p>Secure payment methods available for this currency are provided by Stripe.</p>
                     </div>
                   </div>
                   <Elements

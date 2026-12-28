@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
-import { FlightProviderError } from "../../../../../lib/amadeus";
-import { priceFlightOffer } from "../../../../../lib/amadeusFlights";
+import { FlightProviderError } from "../../../../../lib/duffel";
+import { priceFlightOffer } from "../../../../../lib/duffelFlights";
 import { hasDatabaseConnection } from "../../../../../lib/db";
 import { validateFlightBookingDetails } from "../../../../../lib/flightBookingValidation";
 import {

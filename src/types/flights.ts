@@ -36,6 +36,7 @@ export type FlightOffer = {
   price: number;
   currency: string;
   bookingToken: string;
+  estimatedEmissionsKgPerPassenger?: number;
 };
 
 export type FlightSearchSegment = {

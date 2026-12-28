@@ -294,6 +294,8 @@ export async function setManagedStayInventoryRange(input: {
   throughDate: string;
   roomCount: number;
   nightlyRate: number;
+  actorType?: "staff" | "account";
+  actorId?: string;
 }) {
   if (
     !input.staySlug ||
@@ -373,10 +375,13 @@ export async function setManagedStayInventoryRange(input: {
       SELECT COUNT(*)::int AS updated_days FROM updated
     ), audit_event AS (
       INSERT INTO audit_events (
-        id, actor_type, action, entity_type, entity_id, metadata
+        id, actor_type, actor_id, action, entity_type, entity_id, metadata
       )
       SELECT
-        ${auditEventId}, 'staff', 'stay.inventory.range_updated',
+        ${auditEventId},
+        ${input.actorType ?? "staff"},
+        ${input.actorId ?? null},
+        'stay.inventory.range_updated',
         'stay_inventory', ${input.staySlug},
         jsonb_build_object(
           'fromDate', ${input.fromDate},

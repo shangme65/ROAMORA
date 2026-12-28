@@ -8,13 +8,14 @@ These features are required for the website to provide a usable end-to-end booki
 
 ### Flight search and comparison
 
-- One-way, round-trip, and multi-city journeys (Amadeus multi-city search supports 2–6 legs; see [FLIGHT_SEARCH.md](./FLIGHT_SEARCH.md))
+- One-way, round-trip, and multi-city journeys (Duffel multi-city search supports 2–6 legs; see [FLIGHT_SEARCH.md](./FLIGHT_SEARCH.md))
 - Economy, premium economy, business, and first class
 - Passenger count and traveler types
 - Stops, airlines, baggage, departure times, and duration filters
-- Flexible dates and nearby-airport searches (Amadeus; ±3 days and metro-area airports; see [FLIGHT_SEARCH.md](./FLIGHT_SEARCH.md))
+- Flexible dates and nearby-airport searches (Duffel; ±3 days and metro-area airports; see [FLIGHT_SEARCH.md](./FLIGHT_SEARCH.md))
 - Date or route-based price calendar
-- Partner flight-order booking through Amadeus with Stripe card authorization and capture after provider acceptance; live ticket issuance depends on Amadeus production and consolidator access (see [FLIGHT_SEARCH.md](./FLIGHT_SEARCH.md))
+- Flight-order booking through Duffel with Stripe card authorization and capture after provider acceptance; live ticket issuance depends on Duffel production access and supplier arrangements (see [FLIGHT_SEARCH.md](./FLIGHT_SEARCH.md))
+- Flight cancellation quotes with traveler confirmation and Stripe refunds when the airline refund returns to the Duffel balance; unsupported refund methods need support assistance.
 
 ### Hotel and private-home search
 
@@ -184,7 +185,9 @@ Use this sequence to reduce risk and validate the product in stages.
 3. Listing and property detail pages
 4. Secure checkout and payment
 5. Booking confirmation and cancellation
+   - Flight orders show Duffel cancellation quotes before confirmation and refund the card when Duffel returns money to the balance; airline credits and unsupported refund destinations require support.
 6. Traveler accounts and trip dashboard
+   - The signed-in traveler dashboard combines upcoming and past stay and flight bookings; flight cards open their private confirmation itinerary.
 
 ### Second: establish trust and operating reliability
 
@@ -203,7 +206,7 @@ Use this sequence to reduce risk and validate the product in stages.
 1. Saved searches and favorites
 2. Price-drop and availability alerts
 3. Flexible-date and nearby-airport search
-   - Implemented with Amadeus city/airport search and live offer queries across a ±3-day window.
+   - Implemented with Duffel place suggestions and offer queries across a ±3-day window.
 4. Multiple currencies and localized payment methods
    - Flight search and card checkout support USD, EUR, and GBP; non-card local payment methods remain unavailable in the flight authorization/capture flow.
 5. Dynamic flight-and-hotel bundles
@@ -221,22 +224,35 @@ Use this sequence to reduce risk and validate the product in stages.
    - Staff can set date-range room capacity and USD nightly rates for public catalog stays; searches, quotes, stay pages, checkout, and price alerts use the date-specific rates.
 3. Calendar synchronization
 4. Host and hotel management portals
+   - Signed-in partners can open an approved-property dashboard, view associated bookings, and update inventory/rates for staff-mapped catalog stays.
 5. Commission and payout management
+   - Approved-property hosts can view commission earned, payouts recorded, and balance by currency. Staff can configure the agreed commission rate and basis or record a completed external payout with its reference; no payment is initiated by this ledger.
 6. Partner quality monitoring
+   - Staff can review per-property average approved rating, published-review reports, booking cancellations, and threshold signals; the snapshot does not take automatic enforcement action.
 
 ### Fifth: expand internationally
 
 1. Major-language localization
+   - The flight and stay search landing pages have a persistent language selector for English, Spanish, French, German, Portuguese, and Japanese, with translated navigation and primary search copy. Other pages and detailed search controls still need translation.
 2. Regional payment methods
+   - Stay checkout uses Stripe’s automatic payment-method selection for supported currencies; available methods depend on Stripe account configuration, currency, and customer location. Flight checkout remains card-based because it authorizes before provider booking and capture.
 3. Localized tax and fee handling
 4. Regional host verification
+   - Partner applications record the property's ISO country code. Hosts must pass the existing staff-reviewed identity check before changing inventory; staff can compare the property region with the document country.
 5. Local customer support
+   - The account support area accepts tickets anytime and displays staffed hours plus current open/closed status using a configured IANA timezone and local weekday/time schedule. See [SUPPORT_HOURS.md](./SUPPORT_HOURS.md).
 6. Visa, entry, and passport information
+   - A traveler guide links to current European Commission and Portugal government guidance for Schengen visa policy, passport and entry documents, short-stay calculation, and visa application steps. The site does not make eligibility decisions.
 
 ### Sixth: expand adjacent travel products
 
 1. Local experiences and transportation
+   - A Lisbon discovery guide links to official destination, metro, municipal transit, and rail information. Roamora does not sell these tickets or display live availability and prices.
 2. Corporate travel
+   - Signed-in travelers can submit a corporate trip-planning request with company, route, dates, and headcount to the support queue. This intake does not book travel, apply approval policy, or issue invoices.
 3. Insurance and travel protection
+   - A traveler-facing checklist explains common policy areas and links to official EHIC information. Roamora does not sell or underwrite insurance or make coverage determinations.
 4. Carbon-emission estimates
+   - Flight search displays per-traveler indicative emissions for supported routes using Duffel airport coordinates and 2026 UK Government factors. Stay and ground-transport emissions are not included; see [CARBON_ESTIMATES.md](./CARBON_ESTIMATES.md).
 5. AI-powered trip planning
+   - Signed-in travelers can request a preference-based draft itinerary at `/trips/planner`; requires server-side `OPENAI_API_KEY` configuration. It does not book or verify live details. See [AI_TRIP_PLANNING.md](./AI_TRIP_PLANNING.md).

@@ -10,6 +10,7 @@ import {
 } from "react";
 import AirportLocationInput from "./AirportLocationInput";
 import FlightBookingCheckout from "./FlightBookingCheckout";
+import { LanguageSelector, useLocale } from "../lib/localization";
 import type {
   FlightLocation,
   FlightOffer,
@@ -123,6 +124,7 @@ function formatDate(value: string) {
 }
 
 export default function FlightSearch() {
+  const { text } = useLocale();
   const [tripType, setTripType] = useState<TripType>("round-trip");
   const [origin, setOrigin] = useState(
     `${defaultOrigin.detailedName} (${defaultOrigin.code})`,
@@ -483,25 +485,28 @@ export default function FlightSearch() {
           <span>ROAMORA</span>
         </a>
         <nav aria-label="Main navigation">
-          <a href="/">Flights</a>
-          <a href="/stays">Stays</a>
-          <Link href="/trips">Build a trip</Link>
-          <Link href="/partners">Partner with us</Link>
+          <a href="/">{text.flights}</a>
+          <a href="/stays">{text.stays}</a>
+          <Link href="/trips">{text.trip}</Link>
+          <Link href="/partners">{text.partners}</Link>
+          <Link href="/travel-documents">Travel documents</Link>
+          <Link href="/experiences">Experiences</Link>
+          <Link href="/corporate">Corporate travel</Link>
+          <Link href="/travel-protection">Travel protection</Link>
           <a href="#about">About</a>
         </nav>
         <Link className="account-button" href="/account">
-          My account
+          {text.account}
         </Link>
+        <LanguageSelector />
       </header>
 
       <main>
         <section className="hero">
           <div className="hero-copy">
-            <p className="eyebrow">The world is waiting</p>
-            <h1>Where will you go next?</h1>
-            <p>
-              Compare flights and discover the right journey for your plans.
-            </p>
+            <p className="eyebrow">{text.flightEyebrow}</p>
+            <h1>{text.flightTitle}</h1>
+            <p>{text.flightIntro}</p>
           </div>
 
           <div className="search-panel" id="search">
@@ -515,10 +520,10 @@ export default function FlightSearch() {
                     onClick={() => setTripType(type)}
                   >
                     {type === "round-trip"
-                      ? "Round trip"
+                      ? text.round
                       : type === "one-way"
-                        ? "One way"
-                        : "Multi-city"}
+                        ? text.oneWay
+                        : text.multi}
                   </button>
                 ),
               )}
@@ -754,7 +759,7 @@ export default function FlightSearch() {
                 type="submit"
                 disabled={isLoading}
               >
-                Search flights
+                {text.flightSearch}
               </button>
             </form>
           </div>
@@ -767,7 +772,7 @@ export default function FlightSearch() {
                 {searchMode === "production"
                   ? "Live flight offers"
                   : searchMode === "test"
-                    ? "Amadeus test offers"
+                    ? "Duffel test offers"
                     : "Flight search"}
               </p>
               <h2>{resultRouteLabel}</h2>
@@ -803,6 +808,7 @@ export default function FlightSearch() {
                   price and rules before purchase.
                 </p>
               )}
+              <p className="flight-emissions-method">Flight estimates are per traveler and cover flight emissions only. <a href="https://assets.publishing.service.gov.uk/media/6a2940543b15d05a7ce3202e/2026-GHG-conversion-factors-methodology-report.pdf" target="_blank" rel="noreferrer">Factor methodology ↗</a></p>
             </div>
             <label className="sort-field">
               <span>Sort by</span>
@@ -915,6 +921,7 @@ export default function FlightSearch() {
                           </span>
                           <span>{flight.airline}</span>
                         </div>
+                        {flight.estimatedEmissionsKgPerPassenger !== undefined && <p className="flight-emissions">Estimated flight emissions: {flight.estimatedEmissionsKgPerPassenger.toFixed(1)} kg CO₂e per traveler</p>}
                         <div className="flight-legs">
                           {flight.legs.map((leg, index) => (
                             <div className="flight-leg" key={`${flight.id}-${index}`}>
@@ -991,7 +998,7 @@ export default function FlightSearch() {
                   <h3>Search flight offers</h3>
                   <p>
                     Choose your route and dates to compare prices from
-                    Amadeus.
+                    Duffel.
                   </p>
                 </div>
               )}

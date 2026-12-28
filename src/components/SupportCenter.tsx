@@ -19,6 +19,8 @@ type SupportCenterProps = {
   bookings: BookingOption[];
 };
 
+type SupportHours = { configured: boolean; timezone?: string; days?: number[]; opensAt?: string; closesAt?: string; isOpen?: boolean };
+
 const categoryLabels: Record<SupportCategory, string> = {
   booking: "Booking",
   payment: "Payment",
@@ -46,8 +48,13 @@ export default function SupportCenter({ bookings }: SupportCenterProps) {
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [supportHours, setSupportHours] = useState<SupportHours>();
 
   useEffect(() => {
+    fetch("/api/support/hours", { cache: "no-store" })
+      .then((response) => response.json())
+      .then((result: SupportHours) => setSupportHours(result))
+      .catch(() => setSupportHours({ configured: false }));
     fetch("/api/support/tickets")
       .then(async (response) => {
         const result = (await response.json()) as {
@@ -179,6 +186,11 @@ export default function SupportCenter({ bookings }: SupportCenterProps) {
           Staff sign in
         </Link>
       </div>
+      <p className="support-hours" role="status">
+        {supportHours?.configured
+          ? `Staffed hours: days ${supportHours.days?.join(", ")} · ${supportHours.opensAt}–${supportHours.closesAt} (${supportHours.timezone}). ${supportHours.isOpen ? "Support is currently open." : "Support is currently closed; you can still submit a request."}`
+          : "Support requests are available anytime. Staffed response hours have not been published yet."}
+      </p>
 
       <form className="support-new-form" onSubmit={createTicket}>
         <h3>Start a support request</h3>

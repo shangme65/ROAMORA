@@ -9,6 +9,7 @@ export type PartnerApplicationInput = {
   propertyName: string;
   propertyType: PartnerPropertyType;
   location: string;
+  countryCode: string;
   roomCount: number;
   websiteUrl?: string;
   description: string;
@@ -42,6 +43,7 @@ export function parsePartnerApplicationInput(
   const location =
     typeof value.location === "string" ? value.location.trim() : "";
   const roomCount = value.roomCount;
+  const countryCode = typeof value.countryCode === "string" ? value.countryCode.trim().toUpperCase() : "";
   if (
     value.websiteUrl !== undefined &&
     typeof value.websiteUrl !== "string"
@@ -61,6 +63,7 @@ export function parsePartnerApplicationInput(
     !isPartnerPropertyType(value.propertyType) ||
     location.length < 3 ||
     location.length > 200 ||
+    !/^[A-Z]{2}$/.test(countryCode) ||
     typeof roomCount !== "number" ||
     !Number.isInteger(roomCount) ||
     roomCount < 1 ||
@@ -79,6 +82,7 @@ export function parsePartnerApplicationInput(
     propertyName,
     propertyType: value.propertyType,
     location,
+    countryCode,
     roomCount,
     websiteUrl: websiteUrl || undefined,
     description,

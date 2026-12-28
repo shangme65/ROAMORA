@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getFlightBooking } from "../../../../lib/flightBookingStore";
+import FlightCancellationPanel from "../../../../components/FlightCancellationPanel";
 
 type FlightBookingPageProps = {
   params: Promise<{ id: string }>;
@@ -27,7 +28,7 @@ export default async function FlightBookingPage({
 }: FlightBookingPageProps) {
   const [{ id }, { access }] = await Promise.all([params, searchParams]);
   const booking = await getFlightBooking(id, access ?? null);
-  if (!booking || booking.status !== "confirmed") notFound();
+  if (!booking || (booking.status !== "confirmed" && booking.status !== "cancelled")) notFound();
 
   return (
     <>
@@ -47,11 +48,10 @@ export default async function FlightBookingPage({
 
       <main className="flight-confirmation-page">
         <section className="flight-confirmation-card">
-          <p className="eyebrow">Reservation confirmed</p>
-          <h1>Your flight order is confirmed</h1>
+          <p className="eyebrow">{booking.status === "cancelled" ? "Reservation cancelled" : "Reservation confirmed"}</p>
+          <h1>{booking.status === "cancelled" ? "Your flight order was cancelled" : "Your flight order is confirmed"}</h1>
           <p>
-            Amadeus has accepted your reservation. Keep this page and share the
-            airline reference only with your travel party.
+            {booking.status === "cancelled" ? "The airline cancellation is confirmed." : "Duffel has accepted your reservation. Keep this page and share the airline reference only with your travel party."}
           </p>
 
           <dl className="flight-confirmation-details">
@@ -107,6 +107,18 @@ export default async function FlightBookingPage({
               was canceled. Contact Roamora support immediately.
             </p>
           )}
+          {booking.status === "cancelled" && (
+            <p className="flight-confirmation-warning" role="status">
+              {booking.refundStatus === "refunded"
+                ? `A refund of ${new Intl.NumberFormat(undefined, { style: "currency", currency: booking.currency }).format(booking.refundAmount ?? 0)} was sent to your card.`
+                : booking.refundStatus === "not_required"
+                  ? "The airline cancellation has no cash refund due."
+                  : "The airline cancellation is complete. The card refund needs support; please contact Roamora before making another booking."}
+            </p>
+          )}
+          {booking.status === "cancelled" && booking.refundAmount && booking.refundAmount > 0 && booking.refundStatus !== "refunded" && access && (
+            <FlightCancellationPanel bookingId={booking.id} accessToken={access} retryRefund />
+          )}
 
           <h2>Itinerary</h2>
           <ol className="flight-confirmation-legs">
@@ -121,10 +133,13 @@ export default async function FlightBookingPage({
             ))}
           </ol>
           <p className="flight-checkout-disclaimer">
-            This confirmation shows the Amadeus flight order and Roamora
+            This confirmation shows the Duffel flight order and Roamora
             payment status. Ticket issuance, baggage allowances, and changes
             remain subject to airline and consolidator rules.
           </p>
+          {booking.status === "confirmed" && booking.paymentStatus === "captured" && access && (
+            <FlightCancellationPanel bookingId={booking.id} accessToken={access} />
+          )}
           <Link className="search-button flight-confirmation-link" href="/">
             Search another flight
           </Link>

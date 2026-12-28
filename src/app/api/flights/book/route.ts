@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
-import { FlightProviderError, postAmadeusJson } from "../../../../lib/amadeus";
+import { duffelPost, FlightProviderError } from "../../../../lib/duffel";
 import {
   isRecordValue,
   priceFlightOffer,
-} from "../../../../lib/amadeusFlights";
+} from "../../../../lib/duffelFlights";
 import { hasDatabaseConnection } from "../../../../lib/db";
 import {
   createFlightBookingAccessToken,
@@ -49,78 +49,65 @@ function isBookingRequest(value: unknown): value is BookingRequest {
 }
 
 function getFlightSummary(offer: Record<string, unknown>) {
-  if (!Array.isArray(offer.itineraries) || offer.itineraries.length === 0) {
+  if (!Array.isArray(offer.slices) || offer.slices.length === 0) {
     throw new FlightProviderError(
-      "Amadeus returned an invalid flight itinerary.",
+      "Duffel returned an invalid flight itinerary.",
       502,
     );
   }
-  const legs: FlightLeg[] = offer.itineraries.map((itinerary) => {
+  const legs: FlightLeg[] = offer.slices.map((itinerary) => {
     if (
       !isRecordValue(itinerary) ||
       !Array.isArray(itinerary.segments) ||
       itinerary.segments.length === 0
     ) {
       throw new FlightProviderError(
-        "Amadeus returned an invalid flight itinerary.",
+        "Duffel returned an invalid flight itinerary.",
         502,
       );
     }
     const first = itinerary.segments[0];
     const last = itinerary.segments[itinerary.segments.length - 1];
-    const departure = isRecordValue(first) && isRecordValue(first.departure)
-      ? first.departure
+    const departure = isRecordValue(first) && isRecordValue(first.origin)
+      ? first.origin
       : undefined;
-    const arrival =
-      isRecordValue(last) && isRecordValue(last.arrival) ? last.arrival : undefined;
-    const duration =
-      typeof itinerary.duration === "string"
-        ? itinerary.duration.match(
-            /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?)$/,
-          )
-        : undefined;
-    const durationMinutes = duration
-      ? Number(duration[1] ?? 0) * 1440 +
-        Number(duration[2] ?? 0) * 60 +
-        Number(duration[3] ?? 0)
-      : 0;
+    const arrival = isRecordValue(last) && isRecordValue(last.destination) ? last.destination : undefined;
+    const departureAt = isRecordValue(first) ? first.departing_at : undefined;
+    const arrivalAt = isRecordValue(last) ? last.arriving_at : undefined;
+    const durationMinutes = typeof departureAt === "string" && typeof arrivalAt === "string"
+      ? Math.round((Date.parse(arrivalAt) - Date.parse(departureAt)) / 60_000) : 0;
     if (
       !departure ||
       !arrival ||
-      typeof departure.iataCode !== "string" ||
-      !/^[A-Z]{3}$/.test(departure.iataCode) ||
-      typeof arrival.iataCode !== "string" ||
-      !/^[A-Z]{3}$/.test(arrival.iataCode) ||
-      typeof departure.at !== "string" ||
-      typeof arrival.at !== "string" ||
-      !Number.isFinite(Date.parse(departure.at)) ||
-      !Number.isFinite(Date.parse(arrival.at)) ||
+      typeof departure.iata_code !== "string" ||
+      !/^[A-Z]{3}$/.test(departure.iata_code) ||
+      typeof arrival.iata_code !== "string" ||
+      !/^[A-Z]{3}$/.test(arrival.iata_code) ||
+      typeof departureAt !== "string" ||
+      typeof arrivalAt !== "string" ||
+      !Number.isFinite(Date.parse(departureAt)) ||
+      !Number.isFinite(Date.parse(arrivalAt)) ||
       durationMinutes < 1
     ) {
       throw new FlightProviderError(
-        "Amadeus returned incomplete flight details.",
+        "Duffel returned incomplete flight details.",
         502,
       );
     }
     return {
-      originCode: departure.iataCode,
-      destinationCode: arrival.iataCode,
-      departureAt: departure.at,
-      arrivalAt: arrival.at,
+      originCode: departure.iata_code,
+      destinationCode: arrival.iata_code,
+      departureAt,
+      arrivalAt,
       durationMinutes,
       stops: Math.max(0, itinerary.segments.length - 1),
     };
   });
-  const airlineCodes = offer.validatingAirlineCodes;
-  const airline =
-    Array.isArray(airlineCodes) &&
-    typeof airlineCodes[0] === "string" &&
-    /^[A-Z0-9]{2}$/.test(airlineCodes[0])
-      ? airlineCodes[0]
-      : undefined;
+  const owner = isRecordValue(offer.owner) ? offer.owner : undefined;
+  const airline = owner && typeof owner.iata_code === "string" && /^[A-Z0-9]{2}$/.test(owner.iata_code) ? owner.iata_code : undefined;
   if (!airline) {
     throw new FlightProviderError(
-      "Amadeus returned an invalid validating airline.",
+      "Duffel returned an invalid airline.",
       502,
     );
   }
@@ -320,7 +307,7 @@ export async function POST(request: Request) {
         return NextResponse.json(
           {
             error:
-              "Amadeus returned incomplete flight details and the card hold could not be released. Contact support.",
+              "Duffel returned incomplete flight details and the card hold could not be released. Contact support.",
           },
           { status: 503 },
         );
@@ -385,11 +372,12 @@ export async function POST(request: Request) {
 
   let providerOrder: unknown;
   try {
-    providerOrder = await postAmadeusJson("/v1/booking/flight-orders", {
+    providerOrder = await duffelPost("/air/orders", {
       data: {
-        type: "flight-order",
-        flightOffers: [priced.offer],
-        travelers: bookingDetails.travelers,
+        type: "instant",
+        selected_offers: [priced.offer.id],
+        passengers: bookingDetails.travelers,
+        payments: [{ type: "balance", amount: priced.amount.toFixed(2), currency: priced.currency }],
       },
     });
   } catch (error) {
@@ -429,24 +417,12 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         error:
-          "Amadeus received the order but did not return a readable confirmation. Do not retry; contact support with your payment authorization.",
+          "Duffel received the order but did not return a readable confirmation. Do not retry; contact support with your payment authorization.",
       },
       { status: 502 },
     );
   }
-  const associatedRecords = Array.isArray(providerOrder.data.associatedRecords)
-    ? providerOrder.data.associatedRecords
-    : [];
-  const record = associatedRecords.find(
-    (value) =>
-      isRecordValue(value) &&
-      typeof value.reference === "string" &&
-      /^[A-Z0-9-]{3,20}$/.test(value.reference),
-  );
-  const bookingReference =
-    isRecordValue(record) && typeof record.reference === "string"
-      ? record.reference
-      : undefined;
+  const bookingReference = typeof providerOrder.data.booking_reference === "string" ? providerOrder.data.booking_reference : undefined;
 
   try {
     await updateFlightBookingProviderOrder(
@@ -458,7 +434,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         error:
-          "Amadeus confirmed the flight order, but Roamora could not save its confirmation. Do not retry; contact support with provider order " +
+          "Duffel confirmed the flight order, but Roamora could not save its confirmation. Do not retry; contact support with provider order " +
           providerOrder.data.id +
           ".",
       },

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import type { SavedSearch } from "../lib/accountStore";
 import type { Booking } from "../lib/bookingStore";
+import type { FlightLeg } from "../types/flights";
 import type { LoyaltySummary } from "../lib/loyaltyStore";
 import { getStayBySlug } from "../data/stays";
 import { getPersonalizedStayRecommendations } from "../lib/stayRecommendations";
@@ -22,6 +23,18 @@ type LiveNotification = {
   createdAt: string;
 };
 
+type FlightTrip = {
+  id: string;
+  airline: string;
+  legs: FlightLeg[];
+  total: number;
+  currency: string;
+  status: "confirmed" | "cancelled";
+  bookingReference?: string;
+  createdAt: string;
+  confirmationUrl: string;
+};
+
 type AccountDashboardProps = {
   account: {
     id: string;
@@ -33,6 +46,7 @@ type AccountDashboardProps = {
     createdAt: string;
   };
   bookings: Booking[];
+  flightBookings: FlightTrip[];
   identity?: IdentityVerification;
   loyalty: LoyaltySummary;
 };
@@ -57,6 +71,7 @@ function formatActivityDate(value: string) {
 export default function AccountDashboard({
   account,
   bookings,
+  flightBookings,
   identity,
   loyalty,
 }: AccountDashboardProps) {
@@ -316,6 +331,61 @@ export default function AccountDashboard({
       booking.status === "cancelled" ||
       booking.checkOut < new Date().toISOString().slice(0, 10),
   );
+  const today = new Date().toISOString().slice(0, 10);
+  const upcomingFlights = flightBookings.filter((flight) =>
+    flight.status === "confirmed" &&
+    (flight.legs[flight.legs.length - 1]?.arrivalAt.slice(0, 10) ?? "") >= today,
+  );
+  const pastFlights = flightBookings.filter((flight) =>
+    flight.status === "cancelled" ||
+    (flight.legs[flight.legs.length - 1]?.arrivalAt.slice(0, 10) ?? "") < today,
+  );
+  const upcomingTrips = [
+    ...upcoming.map((booking) => ({
+      key: `stay-${booking.id}`,
+      kind: "Stay",
+      title: booking.stayName,
+      location: booking.stayLocation,
+      start: booking.checkIn,
+      end: booking.checkOut,
+      details: `${booking.nights} nights · ${booking.guests} guests`,
+      total: booking.total,
+      currency: booking.currency,
+      href: `/bookings/${booking.id}`,
+    })),
+    ...upcomingFlights.map((flight) => {
+      const firstLeg = flight.legs[0];
+      const lastLeg = flight.legs[flight.legs.length - 1];
+      return {
+        key: `flight-${flight.id}`,
+        kind: "Flight",
+        title: `${firstLeg?.originCode ?? "Flight"} → ${lastLeg?.destinationCode ?? ""}`,
+        location: flight.airline,
+        start: firstLeg?.departureAt.slice(0, 10) ?? today,
+        end: lastLeg?.arrivalAt.slice(0, 10) ?? today,
+        details: `${flight.legs.length} leg${flight.legs.length === 1 ? "" : "s"}${flight.bookingReference ? ` · Ref ${flight.bookingReference}` : ""}`,
+        total: flight.total,
+        currency: flight.currency,
+        href: flight.confirmationUrl,
+      };
+    }),
+  ].sort((first, second) => first.start.localeCompare(second.start));
+  const tripHistory = [
+    ...past.map((booking) => ({
+      key: `stay-${booking.id}`,
+      title: booking.stayName,
+      date: booking.checkIn,
+      status: booking.status,
+      href: `/bookings/${booking.id}`,
+    })),
+    ...pastFlights.map((flight) => ({
+      key: `flight-${flight.id}`,
+      title: `${flight.airline}: ${flight.legs.map((leg) => `${leg.originCode} → ${leg.destinationCode}`).join(" · ")}`,
+      date: flight.legs[0]?.departureAt.slice(0, 10) ?? flight.createdAt.slice(0, 10),
+      status: flight.status === "cancelled" ? "cancelled" : "completed",
+      href: flight.confirmationUrl,
+    })),
+  ].sort((first, second) => second.date.localeCompare(first.date));
   const recommendations = useMemo(
     () =>
       getPersonalizedStayRecommendations({
@@ -559,23 +629,22 @@ export default function AccountDashboard({
               <p className="eyebrow">Your itinerary</p>
               <h2>Upcoming trips</h2>
             </div>
-            <span>{upcoming.length} booking{upcoming.length === 1 ? "" : "s"}</span>
+            <span>{upcomingTrips.length} trip{upcomingTrips.length === 1 ? "" : "s"}</span>
           </div>
-          {upcoming.length > 0 ? (
+          {upcomingTrips.length > 0 ? (
             <div className="trip-grid">
-              {upcoming.map((booking) => (
-                <article className="trip-card" key={booking.id}>
-                  <p>{booking.stayLocation}</p>
-                  <h3>{booking.stayName}</h3>
+              {upcomingTrips.map((trip) => (
+                <article className="trip-card" key={trip.key}>
+                  <p>{trip.kind} · {trip.location}</p>
+                  <h3>{trip.title}</h3>
                   <div>
-                    <span>{formatDate(booking.checkIn)}</span>
+                    <span>{formatDate(trip.start)}</span>
                     <span>→</span>
-                    <span>{formatDate(booking.checkOut)}</span>
+                    <span>{formatDate(trip.end)}</span>
                   </div>
-                  <span>
-                    {booking.nights} nights · {booking.guests} guests
-                  </span>
-                  <Link href={`/bookings/${booking.id}`}>View itinerary</Link>
+                  <span>{trip.details}</span>
+                  <strong>{new Intl.NumberFormat(undefined, { style: "currency", currency: trip.currency }).format(trip.total)}</strong>
+                  <Link href={trip.href}>View itinerary</Link>
                 </article>
               ))}
             </div>
@@ -722,21 +791,21 @@ export default function AccountDashboard({
 
         <TravelAlertCenter />
 
-        {past.length > 0 && (
+        {tripHistory.length > 0 && (
           <section className="account-section">
             <div className="account-section-heading">
               <div>
                 <p className="eyebrow">Travel history</p>
                 <h2>Past and cancelled trips</h2>
               </div>
-              <span>{past.length} trip{past.length === 1 ? "" : "s"}</span>
+              <span>{tripHistory.length} trip{tripHistory.length === 1 ? "" : "s"}</span>
             </div>
             <div className="history-list">
-              {past.map((booking) => (
-                <Link href={`/bookings/${booking.id}`} key={booking.id}>
-                  <span>{booking.stayName}</span>
-                  <span>{formatDate(booking.checkIn)}</span>
-                  <strong>{booking.status}</strong>
+              {tripHistory.map((trip) => (
+                <Link href={trip.href} key={trip.key}>
+                  <span>{trip.title}</span>
+                  <span>{formatDate(trip.date)}</span>
+                  <strong>{trip.status}</strong>
                 </Link>
               ))}
             </div>

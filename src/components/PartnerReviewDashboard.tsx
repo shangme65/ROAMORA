@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { stayInventory } from "../data/stays";
 import type {
   PartnerApplicationReviewItem,
   PartnerApplicationStatus,
@@ -21,6 +22,7 @@ export default function PartnerReviewDashboard() {
   >([]);
   const [selected, setSelected] = useState<PartnerApplicationReviewItem>();
   const [reviewerNotes, setReviewerNotes] = useState("");
+  const [staySlug, setStaySlug] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -44,6 +46,7 @@ export default function PartnerReviewDashboard() {
       setApplications(result.applications);
       setSelected(undefined);
       setReviewerNotes("");
+      setStaySlug("");
     } catch (loadError) {
       setApplications([]);
       setSelected(undefined);
@@ -74,6 +77,7 @@ export default function PartnerReviewDashboard() {
         body: JSON.stringify({
           status,
           reviewerNotes: reviewerNotes.trim() || undefined,
+          staySlug: status === "approved" ? staySlug : undefined,
         }),
       });
       const result = (await response.json()) as {
@@ -89,6 +93,7 @@ export default function PartnerReviewDashboard() {
       );
       setSelected(undefined);
       setReviewerNotes("");
+      setStaySlug("");
       setMessage(
         status === "approved"
           ? "Application approved. The property remains unpublished."
@@ -114,6 +119,8 @@ export default function PartnerReviewDashboard() {
         </Link>
         <nav aria-label="Partner review navigation">
           <Link href="/partners">Partner applications</Link>
+          <Link href="/partners/finance">Partner finance</Link>
+          <Link href="/partners/quality">Quality monitoring</Link>
           <Link href="/inventory/manage">Stay inventory</Link>
           <Link href="/support">Support queue</Link>
         </nav>
@@ -170,6 +177,7 @@ export default function PartnerReviewDashboard() {
                   onClick={() => {
                     setSelected(application);
                     setReviewerNotes("");
+                    setStaySlug(application.staySlug ?? "");
                     setMessage("");
                   }}
                 >
@@ -210,6 +218,7 @@ export default function PartnerReviewDashboard() {
                   {selected.propertyType} · {selected.location} ·{" "}
                   {selected.roomCount} rooms or units
                 </p>
+                <p className="support-booking-reference">Property verification region: {selected.countryCode}. Compare with the applicant’s staff-reviewed identity country in the security queue.</p>
                 {selected.websiteUrl && (
                   <p className="partner-website">{selected.websiteUrl}</p>
                 )}
@@ -220,6 +229,20 @@ export default function PartnerReviewDashboard() {
                 <p className="partner-submitted">
                   Submitted {formatTimestamp(selected.createdAt)}
                 </p>
+                <label className="partner-review-notes">
+                  <span>Catalog stay mapping (required for approval)</span>
+                  <select
+                    value={staySlug}
+                    onChange={(event) => setStaySlug(event.target.value)}
+                  >
+                    <option value="">Choose a stay</option>
+                    {stayInventory.map((stay) => (
+                      <option value={stay.slug} key={stay.slug}>
+                        {stay.name} - {stay.location}
+                      </option>
+                    ))}
+                  </select>
+                </label>
                 <label className="partner-review-notes">
                   <span>Note visible to the applicant (required for rejection)</span>
                   <textarea

@@ -658,6 +658,7 @@ export default function StayDetail({
                   <span key={attraction}>⌖ {attraction}</span>
                 ))}
               </div>
+              <p><Link href="/experiences">Explore official Lisbon experiences and transport information</Link></p>
             </section>
           </div>
 

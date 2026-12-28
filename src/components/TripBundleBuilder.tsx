@@ -301,6 +301,7 @@ export default function TripBundleBuilder() {
           <Link href="/trips" aria-current="page">
             Build a trip
           </Link>
+          <Link href="/trips/planner">AI trip planner</Link>
         </nav>
         <Link className="account-button" href="/account">
           My account
@@ -503,7 +504,7 @@ export default function TripBundleBuilder() {
                 <p className="eyebrow">
                   {searchMode === "production"
                     ? "Live flight offers"
-                    : "Amadeus test offers"}
+                    : "Duffel test offers"}
                 </p>
                 <h2>
                   {destinationLocation?.cityName || destinationLocation?.name}{" "}

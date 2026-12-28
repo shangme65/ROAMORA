@@ -1,18 +1,13 @@
-import { FlightProviderError } from "./amadeus";
+import { FlightProviderError } from "./duffel";
 
-export type AmadeusTraveler = {
+export type DuffelTraveler = {
   id: string;
-  dateOfBirth: string;
-  name: { firstName: string; lastName: string };
-  gender: "MALE" | "FEMALE" | "UNSPECIFIED" | "UNDISCLOSED";
-  contact: {
-    emailAddress: string;
-    phones: {
-      deviceType: "MOBILE";
-      countryCallingCode: string;
-      number: string;
-    }[];
-  };
+  given_name: string;
+  family_name: string;
+  born_on: string;
+  gender: "m" | "f";
+  email: string;
+  phone_number: string;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -73,27 +68,22 @@ export function validateFlightBookingDetails(
       400,
     );
   }
-  const travelerPricings = offer.travelerPricings;
-  const itineraries = offer.itineraries;
-  const firstItinerary =
-    Array.isArray(itineraries) && isRecord(itineraries[0])
-      ? itineraries[0]
-      : undefined;
-  const segments = firstItinerary?.segments;
+  const offerPassengers = offer.passengers;
+  const slices = offer.slices;
+  const firstSlice = Array.isArray(slices) && isRecord(slices[0]) ? slices[0] : undefined;
+  const segments = firstSlice?.segments;
   const firstSegment =
     Array.isArray(segments) && isRecord(segments[0])
       ? segments[0]
       : undefined;
-  const departure = isRecord(firstSegment?.departure)
-    ? firstSegment.departure.at
-    : undefined;
+  const departure = firstSegment?.departing_at;
   const departureDate =
     typeof departure === "string" ? departure.slice(0, 10) : "";
 
   if (
-    !Array.isArray(travelerPricings) ||
+    !Array.isArray(offerPassengers) ||
     !Array.isArray(travelersInput) ||
-    travelersInput.length !== travelerPricings.length ||
+    travelersInput.length !== offerPassengers.length ||
     travelersInput.length < 1 ||
     travelersInput.length > 9 ||
     !isDate(departureDate)
@@ -105,7 +95,7 @@ export function validateFlightBookingDetails(
   }
 
   const email = emailInput.trim().toLowerCase();
-  const travelers = travelersInput.map((value, index): AmadeusTraveler => {
+  const travelers = travelersInput.map((value, index): DuffelTraveler => {
     if (
       !isRecord(value) ||
       !isValidName(value.firstName) ||
@@ -113,10 +103,8 @@ export function validateFlightBookingDetails(
       typeof value.dateOfBirth !== "string" ||
       !isDate(value.dateOfBirth) ||
       !isAdultOnDate(value.dateOfBirth, departureDate) ||
-      (value.gender !== "MALE" &&
-        value.gender !== "FEMALE" &&
-        value.gender !== "UNSPECIFIED" &&
-        value.gender !== "UNDISCLOSED")
+        (value.gender !== "MALE" && value.gender !== "FEMALE") ||
+      !isRecord(offerPassengers[index]) || typeof offerPassengers[index].id !== "string"
     ) {
       throw new FlightProviderError(
         `Enter valid adult traveler details for traveler ${index + 1}.`,
@@ -124,23 +112,13 @@ export function validateFlightBookingDetails(
       );
     }
     return {
-      id: String(index + 1),
-      dateOfBirth: value.dateOfBirth,
-      name: {
-        firstName: value.firstName.trim(),
-        lastName: value.lastName.trim(),
-      },
-      gender: value.gender,
-      contact: {
-        emailAddress: email,
-        phones: [
-          {
-            deviceType: "MOBILE",
-            countryCallingCode: countryCallingCodeInput,
-            number: phoneNumber,
-          },
-        ],
-      },
+      id: offerPassengers[index].id,
+      born_on: value.dateOfBirth,
+      given_name: value.firstName.trim(),
+      family_name: value.lastName.trim(),
+      gender: value.gender === "MALE" ? "m" : "f",
+      email,
+      phone_number: `+${countryCallingCodeInput}${phoneNumber}`,
     };
   });
 

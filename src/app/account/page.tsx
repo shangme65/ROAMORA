@@ -4,6 +4,10 @@ import { redirect } from "next/navigation";
 import AccountDashboard from "../../components/AccountDashboard";
 import { getSessionAccount } from "../../lib/accountStore";
 import { getBookingsByEmail } from "../../lib/bookingStore";
+import {
+  createFlightBookingAccessToken,
+  getFlightBookingsByEmail,
+} from "../../lib/flightBookingStore";
 import { getIdentityVerification } from "../../lib/identityStore";
 import { getLoyaltySummary } from "../../lib/loyaltyStore";
 
@@ -23,8 +27,9 @@ export default async function AccountPage() {
 
   if (!account) redirect("/login");
 
-  const [bookings, identity, loyalty] = await Promise.all([
+  const [bookings, flightBookings, identity, loyalty] = await Promise.all([
     getBookingsByEmail(account.email),
+    getFlightBookingsByEmail(account.email),
     getIdentityVerification(account.id),
     getLoyaltySummary(account.id),
   ]);
@@ -41,6 +46,17 @@ export default async function AccountPage() {
     <AccountDashboard
       account={publicAccount}
       bookings={bookings}
+      flightBookings={flightBookings.filter((booking) => booking.status === "confirmed" || booking.status === "cancelled").map((booking) => ({
+        id: booking.id,
+        airline: booking.airline,
+        legs: booking.legs,
+        total: booking.total,
+        currency: booking.currency,
+        status: booking.status as "confirmed" | "cancelled",
+        bookingReference: booking.bookingReference,
+        createdAt: booking.createdAt,
+        confirmationUrl: `/flights/booking/${booking.id}?access=${encodeURIComponent(createFlightBookingAccessToken(booking.id))}`,
+      }))}
       identity={identity}
       loyalty={loyalty}
     />

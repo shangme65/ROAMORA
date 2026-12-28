@@ -6,6 +6,7 @@ import {
 import { isPartnerApplicationDecision } from "../../../../../lib/partnerValidation";
 import { hasSupportStaffAccess } from "../../../../../lib/supportAuth";
 import { isRecord, isUuid } from "../../../../../lib/supportValidation";
+import { getStayBySlug } from "../../../../../data/stays";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -42,6 +43,17 @@ export async function PATCH(request: Request, context: RouteContext) {
     typeof input?.reviewerNotes === "string"
       ? input.reviewerNotes.trim()
       : "";
+  const staySlug =
+    typeof input?.staySlug === "string" ? input.staySlug.trim() : "";
+  if (
+    input?.status === "approved" &&
+    (!staySlug || !getStayBySlug(staySlug))
+  ) {
+    return NextResponse.json(
+      { error: "Choose a catalog stay to map this approved property." },
+      { status: 400 },
+    );
+  }
   if (
     !isPartnerApplicationDecision(input?.status) ||
     (input?.reviewerNotes !== undefined &&
@@ -76,6 +88,7 @@ export async function PATCH(request: Request, context: RouteContext) {
     id,
     status: input.status,
     reviewerNotes: reviewerNotes || undefined,
+    staySlug: input.status === "approved" ? staySlug : undefined,
   });
   if (!updated) {
     return NextResponse.json(

@@ -2,6 +2,7 @@
 
 import { ChangeEvent, FormEvent, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { LanguageSelector, useLocale } from "../lib/localization";
 import {
   PropertyType,
   stayInventory,
@@ -90,6 +91,7 @@ function getDefaultDates() {
 }
 
 export default function StaySearch() {
+  const { text } = useLocale();
   const [destination, setDestination] = useState("Lisbon");
   const [checkIn, setCheckIn] = useState("");
   const [checkOut, setCheckOut] = useState("");
@@ -290,25 +292,28 @@ export default function StaySearch() {
           <span>ROAMORA</span>
         </a>
         <nav aria-label="Main navigation">
-          <a href="/">Flights</a>
-          <a href="/stays">Stays</a>
-          <Link href="/trips">Build a trip</Link>
-          <Link href="/partners">Partner with us</Link>
+          <a href="/">{text.flights}</a>
+          <a href="/stays">{text.stays}</a>
+          <Link href="/trips">{text.trip}</Link>
+          <Link href="/partners">{text.partners}</Link>
+          <Link href="/travel-documents">Travel documents</Link>
+          <Link href="/experiences">Experiences</Link>
+          <Link href="/corporate">Corporate travel</Link>
+          <Link href="/travel-protection">Travel protection</Link>
           <a href="#stay-results">Explore</a>
         </nav>
         <Link className="account-button" href="/account">
-          My account
+          {text.account}
         </Link>
+        <LanguageSelector />
       </header>
 
       <main>
         <section className="stay-hero">
           <div className="stay-hero-copy">
-            <p className="eyebrow">Stay somewhere memorable</p>
-            <h1>Find a place that feels right.</h1>
-            <p>
-              Search hotels, apartments, villas, cabins, and homes in one place.
-            </p>
+            <p className="eyebrow">{text.stayEyebrow}</p>
+            <h1>{text.stayTitle}</h1>
+            <p>{text.stayIntro}</p>
           </div>
 
           <div className="stay-search-panel">
@@ -419,7 +424,7 @@ export default function StaySearch() {
                 type="submit"
                 disabled={isLoading}
               >
-                {isLoading ? "Searching..." : "Search stays"}
+                {isLoading ? text.searching : text.staySearch}
               </button>
             </form>
           </div>

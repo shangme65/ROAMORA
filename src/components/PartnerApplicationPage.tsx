@@ -92,6 +92,7 @@ export default function PartnerApplicationPage({
           <Link href="/">Flights</Link>
           <Link href="/stays">Stays</Link>
           <span>Partner with us</span>
+          <Link href="/partners/dashboard">Host dashboard</Link>
         </nav>
         <Link className="account-button" href="/account">
           My account
@@ -151,6 +152,10 @@ export default function PartnerApplicationPage({
                 placeholder="Lisbon, Portugal"
                 required
               />
+            </label>
+            <label>
+              <span>Property country code (ISO 3166-1 alpha-2)</span>
+              <input name="countryCode" minLength={2} maxLength={2} pattern="[A-Za-z]{2}" placeholder="PT" autoComplete="country" required />
             </label>
             <label>
               <span>Number of rooms or units</span>

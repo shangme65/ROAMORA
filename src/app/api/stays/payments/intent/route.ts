@@ -387,7 +387,7 @@ export async function POST(request: Request) {
           {
             amount: draft.amountMinor,
             currency: draft.currency.toLowerCase(),
-            allowed_payment_method_types: ["card"],
+            automatic_payment_methods: { enabled: true },
             description: `Roamora stay booking: ${stay.name}`,
             metadata: {
               bookingType: "stay",
