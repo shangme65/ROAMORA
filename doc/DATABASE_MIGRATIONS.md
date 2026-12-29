@@ -6,7 +6,8 @@ Run pending migrations before deploying application code:
 npm run db:migrate
 ```
 
-Add new schema changes as the next contiguous four-digit SQL file, for example
+Add new schema changes in `scripts/migrations/` as the next contiguous
+four-digit SQL file, for example
 `0003_add_search_alerts.sql`. Put `-- migrate:statement` on its own line before
 each SQL statement. The runner applies each file in one Neon transaction and
 records its SHA-256 checksum in `roamora_schema_migrations`.
